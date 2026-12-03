@@ -142,8 +142,10 @@ PromptOverride
   revisionId: string
   fragments: Record<string, string>
   updatedAt: timestamp
+```
 
-PluginRegistry
+```text
+PluginRegistry（SQLite 表，不存于 settings.json）
   pluginId: string
   version: string
   enabled: boolean
@@ -208,7 +210,7 @@ TranscriptEntry
 | --- | --- |
 | `message` | 使用下方 MessagePayload |
 | `tool_call` | `toolCallId`、`toolName`、校验前原始参数的结构、可选服务端关联引用。排除 secret。Teacher 的 quiz/explain 关联接纳时有效的 `{planId, nodeId, stepId}` |
-| `tool_result` | `toolCallId`、结果状态、可选 `effectEntryId`、可选 `interactionStatus: "answered" | "skipped"`、学习者回答、判分结果或 `ErrorInfo`。交互回答可在新 turn 中引用先前 turn 的调用 |
+| `tool_result` | `toolCallId`、结果状态、可选 `effectEntryId`、可选 `interactionStatus: "answered" \| "skipped"`、学习者回答、判分结果或 `ErrorInfo`。交互回答可在新 turn 中引用先前 turn 的调用 |
 | `handoff` | `causedByToolCallId`、Probe assessment。是成功 `probe_done` 的权威记录，同一 Teach 会话至多一条 |
 | `plan_update` | `causedByToolCallId`、已保存的 `planId`。仅在成功改变计划时出现 |
 | `job_delivery` | `jobId`、`outcomeId`。是 Job 已交付的权威记录，每个 Job 至多一条 |
@@ -245,7 +247,7 @@ ErrorInfo
 
 Probe assessment 的每个 strand 必须有 `evidenceEntryIds` 数组。`assessment` 取 `demonstrated`、`misconception` 或 `untested`。`evidenceQuality` 描述回答依据，取 `reasoned` 或 `guess`，不替代 assessment。`isLearnerAnswer(entry)` 为真，当且仅当 entry 是 `role=user` 的 message，或为 `interactionStatus=answered`、含非空回答并引用同会话有效 `toolCallId` 的 `tool_result`。`skipped`、错误结果和助手消息不满足该谓词。非空证据引用必须满足该谓词并属于当前会话，空数组表示未测。rubric 的验证方法见[评测与测试](validation-plan.md#评测与测试)。
 
-选择题的回答记录保存 `selectedOptionId`，必须引用原题选项。Probe 选择题还可保存自报的 `reasoning` 和 `confidence`，自由回忆保存 `answer` 和可选的自报 `confidence`。Confidence 取 `low`、`medium` 或 `high`，缺失则省略。Practice 的 `modelSolution` 属于情景记录，其投影权限见[接口契约 §6.2](interface-contracts.md#62-计划教学检查与-practice)。
+选择题的回答记录保存 `selectedOptionId`，必须引用原题选项。Probe 选择题还可保存自报的 `reasoning` 和 `confidence`，自由回忆保存 `answer` 和可选的自报 `confidence`。Confidence 取 `low`、`medium` 或 `high`，缺失则省略。Practice 的 `modelSolution` 属于情景记录，其投影权限见[接口契约 §6.2](interface-contracts.md#62-计划教学检查与-practice)。Practice 题目身份取其 `problem` 调用的 `toolCallId`，不另建题目实体；`conclude` 的 `retest` 与可选的 `retestOfProblemToolCallId` 随该调用的原始参数持久化，后者指向被复测的原题调用。
 
 ### 4.4 计划快照
 

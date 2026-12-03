@@ -116,7 +116,6 @@ HTTP API、Agent 工具和 Job 终态共用 `{code, category, retryable, userMes
 每条连接的 `streamSeq` 从 `0` 开始逐条加一。客户端发现跳号后关闭该流，并从新连接的 `snapshot` 恢复。慢客户端的队列满时，服务端关闭该连接。用户仍查看会话时重新订阅，离开会话时主动关闭。这些操作仅影响订阅，其他订阅及前台 turn 和后台 Job 继续执行。重连重建已持久化状态，断线期间仅在内存的文本增量不补播。协调方式见[架构设计 §4](architecture.md#4-流式同步与恢复)。
 
 快照中 `imports` 的 `progress` 与 `import_updated` 形状一致。`completedUnits` 是重试链最新 coverage 状态为 `complete` 的唯一 unit 数；`ratio` 仅在 `expectedUnits > 0` 时返回，计算为 `completedUnits / expectedUnits`。`sourceAvailability` 取 `available`、`missing`、`unreadable` 或 `changed`，在每次读取投影时计算。
-快照中 `imports` 的 `progress` 与 `import_updated` 形状一致。`completedUnits` 是重试链最新 coverage 状态为 `complete` 的唯一 unit 数；`ratio` 仅在 `expectedUnits > 0` 时返回，计算为 `completedUnits / expectedUnits`。`sourceAvailability` 取 `available`、`missing`、`unreadable` 或 `changed`，在每次读取投影时计算。
 
 #### SSE 事件格式
 
@@ -203,8 +202,8 @@ Prober 上下文只提供满足 `isLearnerAnswer(entry)` 的可引用回答 ID�
 | `quiz` | `{type, stepId: string, question: string, options: [{id: string, label: string}], explanation: string, correctOptionId: string}`，`type` 为 `predict` 或 `check` | 服务端按 ID 判分。正确答案与解释在作答前不进入客户端投影。学习者以结构化答案操作回应，服务端记录结果并返回判分与 reveal |
 | `explain` | `{stepId: string, question: string, referenceAnswer: string, acceptanceCriteria?: string[]}` | 自由回忆检查。参考答案和判分要点作答前不进入客户端投影，回答作为当前 step 的学习证据 |
 | `step_complete` | `{stepId: string, checkToolCallId: string}` | 服务端验证所引用的是该 step 最近一次已回答的 Check。错误的选择题答案不能结算为 `passed`。自由回答的通过判定由 Teacher 作出，并记录引用的 Check 调用 |
-| `problem` | `{statement: string, mode: "calculation" | "explanation" | "debugging" | "design", target?: {kind: "goal" | "proposition" | "topic", id?: string}, modelSolution: string}` | `target` 供内部选题和复测使用，不投影到题面。仅在 `conclude` 后可展示 `modelSolution` |
-| `conclude` | `{outcome: "solved" | "not_solved" | "abandoned", verdict: "independent" | "assisted" | "incomplete", rung: 0 | 1 | 2 | 3, missClass: "retrieval" | "discrimination" | "execution" | "concept_structure" | "unknown" | "none", retest: boolean}` | 结束活动题并记录判读。`rung` 是已用最高提示层级，正确且无误解时 `missClass` 为 `none` |
+| `problem` | `{statement: string, mode: "calculation" \| "explanation" \| "debugging" \| "design", target?: {kind: "goal" \| "proposition" \| "topic", id?: string}, modelSolution: string}` | 该调用的 `toolCallId` 即题目身份，不另建题目实体。`target` 供内部选题和复测使用，不投影到题面：`goal` 的 `id` 取承载该目标的 Teach 会话 `sessionId`，`proposition` 的 `id` 取 `propositionId`，`topic` 省略 `id`；服务端校验 `goal` 与 `proposition` 的引用存在。仅在 `conclude` 后可展示 `modelSolution` |
+| `conclude` | `{outcome: "solved" \| "not_solved" \| "abandoned", verdict: "independent" \| "assisted" \| "incomplete", rung: 0 \| 1 \| 2 \| 3, missClass: "retrieval" \| "discrimination" \| "execution" \| "concept_structure" \| "unknown" \| "none", retest: boolean, retestOfProblemToolCallId?: string}` | 结束活动题并记录判读。`retest` 表示本题需在此后复测；`retestOfProblemToolCallId` 表示本题复测的是哪一题，指向原题 `problem` 调用的 `toolCallId`，存在时 `target` 须与原题一致。`rung` 是已用最高提示层级，正确且无误解时 `missClass` 为 `none` |
 
 接纳 Teacher 的 `quiz` 或 `explain` 时，由服务端解析当时有效的 `{planId, nodeId, stepId}` 并写入交互记录。服务端维护原始题目参数与客户端安全投影。结构化答案提交后，`tool_result` 记录答案及服务端判分；自由回答由模型结合服务端保存的参考答案评估。通过的 Check 结算 step 为 `passed`。重规划时开放 step 结算为 `superseded`。自由回答与结题 verdict 保留为会话证据，图谱仅接收有来源的知识命题与推理关系。
 
