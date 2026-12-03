@@ -60,7 +60,7 @@ erDiagram
     PLAN_NODE ||--o{ PLAN_EDGE : to_node
 ```
 
-图示表达逻辑引用。Provenance 嵌入知识记录，Probe assessment 嵌入 `handoff` entry。Job 交付事实是原会话的 `job_delivery` entry。会话删除时同时清理由该会话拥有的 Job、JobOutcome 与本地产物。空会话的初始化规则见[接口契约 §9](interface-contracts.md#9-实现前待决项)。
+图示表达逻辑引用。Provenance 嵌入知识记录，Probe assessment 嵌入 `handoff` entry。Job 交付事实是原会话的 `job_delivery` entry。会话删除时同时清理由该会话拥有的 Job、JobOutcome 与本地产物。会话创建与空会话的初始 `title` 见[接口契约的会话创建](interface-contracts.md#会话创建)。
 
 ## 4. 记录模型
 
@@ -170,15 +170,15 @@ LearningSession
   parentSessionId?: string
   anchorEntryId?: string
   anchorStepId?: string
-  creationRequestId?: string
-  creationInputDigest?: string
+  creationRequestId: string
+  creationInputDigest: string
   createdAt: timestamp
   updatedAt: timestamp
 ```
 
-`sessionId` 是不透明标识。Teach 的 Prober 与 Teacher 阶段共用会话。`side_thread` 使用独立 Session 和 TranscriptEntry，`parentSessionId` 指向一个 `teach` 或 `practice` 主会话，`anchorEntryId`/`anchorStepId` 固定创建时的主线位置。侧线程不能再作为其他侧线程的父会话。侧线程另存 `creationRequestId` 和 `creationInputDigest`，在父会话内唯一定位创建请求；相同请求重试复用原侧线程，键相同但锚点不同返回冲突。`kind=side_thread` 时父会话和锚点字段必须存在，其他 session kind 必须省略。锚点 entry 必须属于父会话；若提供 `anchorStepId`，该步骤必须已在锚点位置之前或当时开始。侧线程模型上下文只读使用父会话中 `seq` 不大于锚点 entry 的记录，包含锚点 entry，不读取其后的记录。侧线程的普通输入、待答交互、前台 turn、Job 和 usage 均归属独立 Session，不改变父会话的活动 turn。创建侧线程时不接纳首条学习者消息，首个目标仍通过普通 turn 提交。首个非空目标消息去除首尾空白并折叠连续空白，截取前 80 个 Unicode code point 作为持久 `title`；没有目标消息时显示「新会话」。TranscriptEntry、PlanSnapshot 和 UsageRecord 使用独立 SQLite 行，以 `sessionId` 外键归属。阶段、待答问题、当前 reasoning step 与 Practice 活动题由 entries 派生。reasoning step 由 `step_started` 与 `step_settled` entries 标识和结算。
+`sessionId` 是不透明标识。Teach 的 Prober 与 Teacher 阶段共用会话。`side_thread` 使用独立 Session 和 TranscriptEntry，`parentSessionId` 指向一个 `teach` 或 `practice` 主会话，`anchorEntryId`/`anchorStepId` 固定创建时的主线位置。侧线程不能再作为其他侧线程的父会话。所有会话在创建时保存 `creationRequestId` 和 `creationInputDigest`，由 `creationRequestId` 唯一定位创建请求；相同请求重试复用原会话，键相同但内容不同返回冲突。`kind=side_thread` 时父会话和锚点字段必须存在，其他 session kind 必须省略。锚点 entry 必须属于父会话；若提供 `anchorStepId`，该步骤必须已在锚点位置之前或当时开始。侧线程模型上下文只读使用父会话中 `seq` 不大于锚点 entry 的记录，包含锚点 entry，不读取其后的记录。侧线程的普通输入、待答交互、前台 turn、Job 和 usage 均归属独立 Session，不改变父会话的活动 turn。创建侧线程时不接纳首条学习者消息，首个目标仍通过普通 turn 提交。首个非空目标消息去除首尾空白并折叠连续空白，截取前 80 个 Unicode code point 作为持久 `title`；没有目标消息时显示「新会话」。TranscriptEntry、PlanSnapshot 和 UsageRecord 使用独立 SQLite 行，以 `sessionId` 外键归属。阶段、待答问题、当前 reasoning step 与 Practice 活动题由 entries 派生。reasoning step 由 `step_started` 与 `step_settled` entries 标识和结算。
 
-`creationRequestId` 等于创建请求的 `clientRequestId`。`creationInputDigest` 对父会话 ID、锚点 entry ID 和可选 step ID 按 RFC 8785 规范化后计算 SHA-256。
+`creationRequestId` 等于创建请求的 `clientRequestId`。`creationInputDigest` 对 `kind` 以及侧线程的父会话 ID、锚点 entry ID 和可选 step ID 按 RFC 8785 规范化后计算 SHA-256。
 
 #### 前台 turn 的接纳与结算
 
@@ -190,7 +190,7 @@ UUIDv4 `clientRequestId` 和 `inputDigest` 仅随首次接纳的前台输入写�
 
 ### 4.3 Transcript entry
 
-`TranscriptEntry` 每条记录对应 SQLite 一行。`payloadJson` 保存下表定义的 payload，读取投影时解析为对象。`toolCallId` 是为关联查询保存的索引列，与 payload 同值。`(sessionId, entryId)`、`(sessionId, seq)` 和非空 `(sessionId, clientRequestId)` 唯一；同一会话中 `tool_call` 的 `toolCallId` 唯一，`tool_result` 外键引用它。`seq` 按同一会话的事务提交顺序严格递增。前台 turn 产生的输入与交互 entry 必须有关联 `turnId`。独立的 `side_thread_return` 操作可省略 `turnId`，但携带 `clientRequestId` 和 `inputDigest` 并按 session 去重。`job_delivery` 以 `jobId` 归属 Job 并省略 `turnId`。
+`TranscriptEntry` 每条记录对应 SQLite 一行。`payloadJson` 保存下表定义的 payload，读取投影时解析为对象。`toolCallId` 是为关联查询保存的索引列，与 payload 同值。`(sessionId, entryId)`、`(sessionId, seq)` 和非空 `(sessionId, clientRequestId)` 唯一；同一会话中 `tool_call` 的 `toolCallId` 唯一，`tool_result` 外键引用它。`seq` 按同一会话的事务提交顺序严格递增。前台 turn 产生的输入与交互 entry 必须有关联 `turnId`。独立的 `side_thread_return` 操作可省略 `turnId`，但携带 `clientRequestId` 和 `inputDigest` 并按 session 去重。`job_delivery` 以 `jobId` 归属 Job 并省略 `turnId`。跳过卡片写入的 `tool_result` 不属于任何 turn，同样省略 `turnId`。
 
 ```text
 TranscriptEntry
@@ -227,6 +227,11 @@ MessagePayload
   content: ContentPart[]
   completion?: "complete" | "partial"
 
+ContentPart
+  | { type: "text", text: string }
+  | { type: "image", artifactId: string, mediaType: string, name?: string }
+  | { type: "file", artifactId: string, mediaType: string, name: string }
+
 ProbeAssessment
   strands: [{ strand: string, assessment: "demonstrated" | "misconception" | "untested", evidenceQuality?: "reasoned" | "guess", evidenceEntryIds: string[] }]
   summary?: string
@@ -239,7 +244,7 @@ ErrorInfo
   details?: object
 ```
 
-助手消息必须记录 `agentRole`，已生成内容标记 `complete` 或 `partial`。Teacher 属于某个 reasoning step 的消息记录 `stepId`。用户消息省略 `agentRole`、`stepId` 与 `completion`。文本、图片和文件内容块的具体联合类型见 [§7](#7-待决项)。
+助手消息必须记录 `agentRole`，已生成内容标记 `complete` 或 `partial`。Teacher 属于某个 reasoning step 的消息记录 `stepId`。用户消息省略 `agentRole`、`stepId` 与 `completion`。图片与文件内容块只保存 artifact 引用，不内联字节。
 
 `step_start` 由服务端创建 `stepId` 并追加 `step_started`。`stepId` 在会话内唯一，绑定创建时有效的 `planId` 与 `nodeId`。同一节点可有多个 step。检查未通过时 step 保持开放，修复和复测复用原 `stepId`。Teacher 以 `step_complete` 提交通过判定，服务端校验所引用的是该 step 最近一次已回答的 Check，再追加带 `evidenceToolCallId` 的 `step_settled`。重规划使未结 step 以 `superseded` 结算。当前 step 是当前 `planId` 下最近一条尚无结算记录的 `step_started`。服务端只接受当前开放 step 上的 Teacher 交互。
 
@@ -247,7 +252,7 @@ ErrorInfo
 
 Probe assessment 的每个 strand 必须有 `evidenceEntryIds` 数组。`assessment` 取 `demonstrated`、`misconception` 或 `untested`。`evidenceQuality` 描述回答依据，取 `reasoned` 或 `guess`，不替代 assessment。`isLearnerAnswer(entry)` 为真，当且仅当 entry 是 `role=user` 的 message，或为 `interactionStatus=answered`、含非空回答并引用同会话有效 `toolCallId` 的 `tool_result`。`skipped`、错误结果和助手消息不满足该谓词。非空证据引用必须满足该谓词并属于当前会话，空数组表示未测。rubric 的验证方法见[评测与测试](validation-plan.md#评测与测试)。
 
-选择题的回答记录保存 `selectedOptionId`，必须引用原题选项。Probe 选择题还可保存自报的 `reasoning` 和 `confidence`，自由回忆保存 `answer` 和可选的自报 `confidence`。Confidence 取 `low`、`medium` 或 `high`，缺失则省略。Practice 的 `modelSolution` 属于情景记录，其投影权限见[接口契约 §6.2](interface-contracts.md#62-计划教学检查与-practice)。Practice 题目身份取其 `problem` 调用的 `toolCallId`，不另建题目实体；`conclude` 的 `retest` 与可选的 `retestOfProblemToolCallId` 随该调用的原始参数持久化，后者指向被复测的原题调用。
+选择题的回答记录保存 `selectedOptionId`，必须引用原题选项。Probe 选择题还可保存自报的 `reasoning` 和 `confidence`，自由回忆保存 `text` 和可选的自报 `confidence`。Confidence 取 `low`、`medium` 或 `high`，缺失则省略。Practice 的 `modelSolution` 属于情景记录，其投影权限见[接口契约 §6.2](interface-contracts.md#62-计划教学检查与-practice)。Practice 题目身份取其 `problem` 调用的 `toolCallId`，不另建题目实体；`conclude` 的 `retest` 与可选的 `retestOfProblemToolCallId` 随该调用的原始参数持久化，后者指向被复测的原题调用。
 
 ### 4.4 计划快照
 
@@ -438,7 +443,7 @@ EntityAlias
 
 ## 6. 完整性约束
 
-- SQLite 外键在每个连接启用。`(sessionId, entryId)`、`(sessionId, seq)`、非空 `(sessionId, clientRequestId)`、tool_call 的 `(sessionId, toolCallId)`、`requestId`、`(sessionId, Import.clientRequestId)`、`(parentSessionId, creationRequestId)`、`(jobId, sourceId, unitKey)` 和 JobOutcome 的 `jobId` 受唯一约束。Session 的 `parentSessionId`、`anchorEntryId` 使用复合外键指向父 Session 与其 entry；删除父 Session 时级联删除 side_thread。PlanEdge 的 `(planId, from)` 与 `(planId, to)` 都引用同一快照中的 PlanNode。
+- SQLite 外键在每个连接启用。`(sessionId, entryId)`、`(sessionId, seq)`、非空 `(sessionId, clientRequestId)`、tool_call 的 `(sessionId, toolCallId)`、`requestId`、`(sessionId, Import.clientRequestId)`、`creationRequestId`、`(jobId, sourceId, unitKey)` 和 JobOutcome 的 `jobId` 受唯一约束。Session 的 `parentSessionId`、`anchorEntryId` 使用复合外键指向父 Session 与其 entry；删除父 Session 时级联删除 side_thread。PlanEdge 的 `(planId, from)` 与 `(planId, to)` 都引用同一快照中的 PlanNode。
 - 应用生成的实体 ID 使用 UUIDv7，客户端提交键 `clientRequestId` 使用 UUIDv4。时间戳统一使用 UTC RFC 3339 毫秒精度，`seq` 是每个 session 内从 1 开始严格递增的 64 位整数。
 - Session、Job、Import、Source、Outcome、Usage 和 transcript 的关联写入在一个 SQLite 事务中提交。失败回滚不留下半条 turn、重复 Job 或悬空引用。
 - 字符串 payload 存为 JSON 文本。迁移时保留未知 payload 字段，应用不认识的旧字段仍能原样读取和导出。
