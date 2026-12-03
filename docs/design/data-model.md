@@ -248,11 +248,11 @@ ErrorInfo
 
 `step_start` 由服务端创建 `stepId` 并追加 `step_started`。`stepId` 在会话内唯一，绑定创建时有效的 `planId` 与 `nodeId`。同一节点可有多个 step。检查未通过时 step 保持开放，修复和复测复用原 `stepId`。Teacher 以 `step_complete` 提交通过判定，服务端校验所引用的是该 step 最近一次已回答的 Check，再追加带 `evidenceToolCallId` 的 `step_settled`。重规划使未结 step 以 `superseded` 结算。当前 step 是当前 `planId` 下最近一条尚无结算记录的 `step_started`。服务端只接受当前开放 step 上的 Teacher 交互。
 
-待答交互由创建卡片的 `tool_call` 与尚不存在的关联 `tool_result` 派生。结构化交互答案在新 turn 保存为该 `toolCallId` 的 `tool_result`，该 entry 同时承载答案输入的 `clientRequestId` 与 `inputDigest`，用于重试查重。
+待答交互由创建卡片的 `tool_call` 与尚不存在的关联 `tool_result` 派生；同一 `toolCallId` 至多一条 `tool_result`。作答与显式跳过都写为该 `toolCallId` 的 `tool_result`：作答承载答案输入的 `clientRequestId` 与 `inputDigest`，跳过承载自己的 `clientRequestId` 与 `inputDigest`，用于重试查重。
 
 Probe assessment 的每个 strand 必须有 `evidenceEntryIds` 数组。`assessment` 取 `demonstrated`、`misconception` 或 `untested`。`evidenceQuality` 描述回答依据，取 `reasoned` 或 `guess`，不替代 assessment。`isLearnerAnswer(entry)` 为真，当且仅当 entry 是 `role=user` 的 message，或为 `interactionStatus=answered`、含非空回答并引用同会话有效 `toolCallId` 的 `tool_result`。`skipped`、错误结果和助手消息不满足该谓词。非空证据引用必须满足该谓词并属于当前会话，空数组表示未测。rubric 的验证方法见[评测与测试](validation-plan.md#评测与测试)。
 
-选择题的回答记录保存 `selectedOptionId`，必须引用原题选项。Probe 选择题还可保存自报的 `reasoning` 和 `confidence`，自由回忆保存 `text` 和可选的自报 `confidence`。Confidence 取 `low`、`medium` 或 `high`，缺失则省略。Practice 的 `modelSolution` 属于情景记录，其投影权限见[接口契约 §6.2](interface-contracts.md#62-计划教学检查与-practice)。Practice 题目身份取其 `problem` 调用的 `toolCallId`，不另建题目实体；`conclude` 的 `retest` 与可选的 `retestOfProblemToolCallId` 随该调用的原始参数持久化，后者指向被复测的原题调用。
+选择题的回答记录保存 `selectedOptionId`，必须引用原题选项。Probe 选择题还可保存自报的 `reasoning` 和 `confidence`，自由回忆保存 `text` 和可选的自报 `confidence`。Confidence 取 `low`、`medium` 或 `high`，缺失则省略。Practice 的 `modelSolution` 属于情景记录，其投影权限见[接口契约 §6.2](interface-contracts.md#62-计划教学检查与-practice)。Practice 题目身份取其 `problem` 调用的 `toolCallId`，不另建题目实体；`conclude` 的 `retest` 与可选的 `retestOfProblemToolCallId` 随该调用的原始参数持久化，后者指向被复测的原题调用。`retest` 由 Practice Agent 从会话上下文读取，首版不另设待复测查询。
 
 ### 4.4 计划快照
 
@@ -443,7 +443,7 @@ EntityAlias
 
 ## 6. 完整性约束
 
-- SQLite 外键在每个连接启用。`(sessionId, entryId)`、`(sessionId, seq)`、非空 `(sessionId, clientRequestId)`、tool_call 的 `(sessionId, toolCallId)`、`requestId`、`(sessionId, Import.clientRequestId)`、`creationRequestId`、`(jobId, sourceId, unitKey)` 和 JobOutcome 的 `jobId` 受唯一约束。Session 的 `parentSessionId`、`anchorEntryId` 使用复合外键指向父 Session 与其 entry；删除父 Session 时级联删除 side_thread。PlanEdge 的 `(planId, from)` 与 `(planId, to)` 都引用同一快照中的 PlanNode。
+- SQLite 外键在每个连接启用。`(sessionId, entryId)`、`(sessionId, seq)`、非空 `(sessionId, clientRequestId)`、tool_call 的 `(sessionId, toolCallId)`、`type=tool_result` 行的 `(sessionId, toolCallId)`（部分唯一索引）、`requestId`、`(sessionId, Import.clientRequestId)`、`creationRequestId`、`(jobId, sourceId, unitKey)` 和 JobOutcome 的 `jobId` 受唯一约束。Session 的 `parentSessionId`、`anchorEntryId` 使用复合外键指向父 Session 与其 entry；删除父 Session 时级联删除 side_thread。PlanEdge 的 `(planId, from)` 与 `(planId, to)` 都引用同一快照中的 PlanNode。
 - 应用生成的实体 ID 使用 UUIDv7，客户端提交键 `clientRequestId` 使用 UUIDv4。时间戳统一使用 UTC RFC 3339 毫秒精度，`seq` 是每个 session 内从 1 开始严格递增的 64 位整数。
 - Session、Job、Import、Source、Outcome、Usage 和 transcript 的关联写入在一个 SQLite 事务中提交。失败回滚不留下半条 turn、重复 Job 或悬空引用。
 - 字符串 payload 存为 JSON 文本。迁移时保留未知 payload 字段，应用不认识的旧字段仍能原样读取和导出。

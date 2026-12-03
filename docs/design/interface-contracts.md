@@ -28,7 +28,7 @@ HTTP API、Agent 工具和 Job 终态共用 `{code, category, retryable, userMes
 
 ### 2.2 错误码
 
-`code` 集合只追加，不重命名；客户端不解析 `userMessage`，只按 `code`、`category` 与 `retryable` 分支。`details` 的允许字段按 `code` 固定，例如 `turn_active.activeTurnId` 与 `connection_in_use.slots`。
+`code` 集合只追加，不重命名；客户端不解析 `userMessage`，只按 `code`、`category` 与 `retryable` 分支。`details` 只允许下表列出的字段，未列出的 `code` 必须省略 `details`。
 
 | `code` | `category` | HTTP | `retryable` | 触发条件 |
 | --- | --- | --- | --- | --- |
@@ -38,15 +38,21 @@ HTTP API、Agent 工具和 Job 终态共用 `{code, category, retryable, userMes
 | `plan_invalid` | validation | 400 | false | Mermaid 子集解析失败，或节点、边端点、DAG 校验不通过 |
 | `plan_node_not_found` | validation | 400 | false | `nodeId` 不在当前计划快照 |
 | `check_not_answered` | validation | 400 | false | `step_complete` 引用的 Check 尚未回答 |
+| `check_not_in_step` | validation | 400 | false | `step_complete` 引用的 Check 不属于该 step |
+| `retest_target_invalid` | validation | 400 | false | `retestOfProblemToolCallId` 不属于本会话，或不指向 `problem` 调用 |
 | `evidence_invalid` | validation | 400 | false | `probe_done` 的证据引用不满足 `isLearnerAnswer` 或不属于本会话 |
 | `source_unsupported` | validation | 400 | false | 文件类型、大小或粘贴文本超出允许范围 |
+| `target_invalid` | validation | 400 | false | `problem.target` 的 `kind` 与 `id` 组合不合法，或引用不存在 |
+| `argument_conflict` | validation | 400 | false | 互斥参数同时提供，例如 `visual` 的 `image` 与 `pdf` |
 | `idempotency_conflict` | conflict | 409 | false | 同一 `clientRequestId` 提交了不同内容 |
 | `turn_active` | conflict | 409 | false | 会话已有运行中的 turn，`details.activeTurnId` 给出该轮次 |
 | `interaction_not_pending` | conflict | 409 | false | 卡片已作答、已跳过或已被新输入结算 |
 | `probe_already_done` | conflict | 409 | false | 同一 Teach 会话已成功交接 |
 | `step_not_open` | conflict | 409 | false | 交互或结算不在当前开放 step 上 |
+| `check_not_passed` | conflict | 409 | false | `step_complete` 引用的 Check 已回答但未通过 |
 | `side_thread_parent_invalid` | conflict | 409 | false | 父会话不是 `teach` 或 `practice`，或侧线程嵌套 |
 | `side_thread_anchor_invalid` | conflict | 409 | false | 锚点 entry 不属于父会话，或 `anchorStepId` 未在锚点位置开始 |
+| `side_thread_return_invalid` | conflict | 409 | false | 接收方不是父会话，或 `sourceEntryIds` 为空、重复、不属于该侧线程 |
 | `import_conflict` | conflict | 409 | false | 同一导入请求键提交了不同 source |
 | `connection_in_use` | conflict | 409 | false | 删除连接时仍被模型槽引用，`details.slots` 列出占用槽位 |
 | `job_not_settled` | conflict | 409 | false | Job 尚未结算，没有可读 outcome |
@@ -70,6 +76,18 @@ HTTP API、Agent 工具和 Job 终态共用 `{code, category, retryable, userMes
 | `interrupted` | dependency | — | true | 服务重启结算中断的 turn 或 Job；只出现在终态原因里 |
 | `database_busy` | internal | 503 | true | SQLite 在等待窗口内仍处于忙状态 |
 | `internal_error` | internal | 500 | false | 未归类的内部失败 |
+
+只允许下列码携带 `details`。
+
+| `code` | `details` |
+| --- | --- |
+| `turn_active` | `{activeTurnId}` |
+| `connection_in_use` | `{slots: string[]}` |
+| `option_not_found` | `{optionIds: string[]}` |
+| `interaction_not_pending` | `{interactionStatus: "answered" \| "skipped"}` |
+| `plan_invalid` | `{reason}`，取 `syntax`、`duplicate_id`、`duplicate_edge`、`cycle`、`self_loop`、`node_shape` 或 `endpoint` |
+| `check_not_in_step` | `{stepId}` |
+| `target_invalid` | `{kind}` |
 
 工具调用失败把同一个 `ErrorInfo` 写回 `tool_result`，HTTP 层与 Agent 层共用本表的 `code`。同码的 `userMessage` 可随界面语言变化。
 
@@ -117,9 +135,9 @@ HTTP API、Agent 工具和 Job 终态共用 `{code, category, retryable, userMes
 
 侧线程普通 turn 和待答卡片遵循 §4.2 的接纳与结算规则，但活动 turn 和 pending interaction 仅在所属侧线程内互斥。主会话 turn 与侧线程 turn 可以同时进行。侧线程从父会话快照读取 `seq` 不大于锚点 entry 所属 `seq` 的记录；之后追加的主会话 entry 不进入该侧线程上下文。
 
-`POST /api/sessions/{sessionId}/side-threads/{sideThreadSessionId}/return` 接受 `{clientRequestId, sourceEntryIds, summary}`。仅父会话可接收该侧线程的返回。`sourceEntryIds` 必须非空、无重复且全部属于侧线程。服务端对 `sideThreadSessionId`、`sourceEntryIds` 与 `summary` 按 RFC 8785 规范化后计算 SHA-256，将请求键、摘要和来源 entry IDs 写入父会话的 `side_thread_return`，不复制侧线程 transcript。首次提交返回 HTTP `201` 和 `{entryId}`；相同键、相同内容重试返回 HTTP `200` 和原 `entryId`，相同键但内容不同返回 HTTP `409`。返回摘要不启动模型 turn；用户之后可用普通 turn 继续主线。若父会话已有活动 turn，摘要按会话写入顺序落盘，但不注入已开始的模型上下文。
+`POST /api/sessions/{sessionId}/side-threads/{sideThreadSessionId}/return` 接受 `{clientRequestId, sourceEntryIds, summary}`。仅父会话可接收该侧线程的返回；`sourceEntryIds` 必须非空、无重复且全部属于侧线程，不满足时返回 `side_thread_return_invalid`。服务端对 `sideThreadSessionId`、`sourceEntryIds` 与 `summary` 按 RFC 8785 规范化后计算 SHA-256，将请求键、摘要和来源 entry IDs 写入父会话的 `side_thread_return`，不复制侧线程 transcript。首次提交返回 HTTP `201` 和 `{entryId}`；相同键、相同内容重试返回 HTTP `200` 和原 `entryId`，相同键但内容不同返回 HTTP `409`。返回摘要不启动模型 turn；用户之后可用普通 turn 继续主线。若父会话已有活动 turn，摘要按会话写入顺序落盘，但不注入已开始的模型上下文。
 
-父会话快照列出 `sideThreads` 的 session ID、标题、创建时间和锚点。打开任一 session 的 SSE 路由时，快照恢复其独立 transcript、活动 turn、待答交互和任务；侧线程快照附 `parentAnchor`。删除侧线程会在同一事务中删除父会话引用它的 `side_thread_return` entries。删除父会话会级联删除全部侧线程及其 Jobs、outcomes、usage 和产物文件。
+父会话快照的 `sideThreads` 给出 `sideThreadSessionId`、标题、创建时间和锚点。打开任一 session 的 SSE 路由时，快照恢复其独立 transcript、活动 turn、待答交互和任务；侧线程快照附 `parentAnchor`。删除侧线程会在同一事务中删除父会话引用它的 `side_thread_return` entries。删除父会话会级联删除全部侧线程及其 Jobs、outcomes、usage 和产物文件。
 
 #### 持久导入
 
@@ -132,7 +150,7 @@ HTTP API、Agent 工具和 Job 终态共用 `{code, category, retryable, userMes
 | 卡片 | `answer` | 服务端行为 |
 | --- | --- | --- |
 | `probe`、`quiz` | `{selectedOptionId, reasoning?, confidence?}` | 按选项 ID 确定性判分；`reasoning` 与 `confidence` 只由 `probe` 保存为证据 |
-| `recall`、`explain`、`problem` | `{text, confidence?}` | 保存回答作为会话证据；`recall` 与 `explain` 由模型结合服务端保存的参考答案评估并保存 `confidence`，`problem` 只记录推理 |
+| `recall`、`explain`、`problem` | `{text, confidence?}` | 保存回答作为会话证据；`confidence` 是学习者自报值，随作答保存；`recall` 与 `explain` 的评估由模型在后续助手消息中给出，`problem` 只记录推理 |
 | `ask_user_question` | `{selectedValues: string[], customText?}` | 不判分 |
 
 ```text
@@ -144,11 +162,20 @@ AnswerInput
 ConfidenceLevel = "low" | "medium" | "high"
 ```
 
-作答以新 turn 继续模型处理。首次提交写入关联原 `toolCallId` 的 `tool_result` entry，返回 HTTP `202` 和 `{turnId, entryId}`；相同键与相同内容重试返回 HTTP `200` 和原回执；相同键不同内容返回 HTTP `409`（`idempotency_conflict`）。卡片已结算返回 `interaction_not_pending`，字段与卡片类型不符返回 `answer_shape_mismatch`，选项不属于该题返回 `option_not_found`。`ask_user_question` 的 `selectedValues` 取所选项的 `value`，未提供时取 `label`；`customText` 保存学习者的自由输入。
+作答与跳过共用同一受理顺序，任一失败都不写入记录：
 
-显式跳过使用 `POST /api/sessions/{sessionId}/interactions/{toolCallId}/skip`，请求为 `{clientRequestId}`。服务端写入 `interactionStatus=skipped` 的 `tool_result` entry，返回 HTTP `200` 和 `{entryId, interactionStatus: "skipped"}`，不启动模型 turn。重复跳过复用原回执，已作答后跳过返回 `interaction_not_pending`。普通文字新输入仍按 [§4.2](#42-前台-turn-时序) 先结算为 `skipped`，再接纳新 turn。
+1. 相同 `clientRequestId` 已受理且摘要相同，返回 HTTP `200` 和原回执；摘要不同返回 HTTP `409`（`idempotency_conflict`）。
+2. 请求体不符合 schema，返回 HTTP `400`（`invalid_request`）。
+3. 字段与卡片类型不符，返回 HTTP `400`（`answer_shape_mismatch`）；选项不属于该题返回 `option_not_found`。
+4. 卡片已结算，返回 HTTP `409`（`interaction_not_pending`）。
+5. 会话已有运行中的 turn，返回 HTTP `409`（`turn_active`）。
+6. 写入该 `toolCallId` 的 `tool_result`。作答随后接纳新 turn 继续模型处理，返回 HTTP `202` 和 `{turnId, entryId}`；跳过不启动 turn，返回 HTTP `200` 和 `{entryId, interactionStatus: "skipped"}`。
 
-待答交互不设自动等待超时。离开、断线或重启后保持待答，只有作答、跳过、新输入或删除会话才结算。
+两种回执的 `entryId` 都是该 `tool_result` entry。作答摘要对 `{toolCallId, answer}`、跳过摘要对 `{toolCallId}` 按 RFC 8785 规范化后计算 UTF-8 字节的 SHA-256，以 64 位小写十六进制写入 `inputDigest`；`clientRequestId` 与 `inputDigest` 一并保存在该 entry 上。
+
+`ask_user_question` 的 `selectedValues` 可为空数组，此时以 `customText` 作答；`selectedValues` 取所选项的 `value`，未提供时取 `label`，`customText` 保存学习者的自由输入。
+
+普通文字新输入仍按 [§4.2](#42-前台-turn-时序) 先结算为 `skipped`，再接纳新 turn。待答交互不设自动等待超时：离开、断线或重启后保持待答，只有作答、跳过、新输入或删除会话才结算。
 
 #### Provider 连接与模型槽
 
@@ -189,7 +216,7 @@ ConfidenceLevel = "low" | "medium" | "high"
 客户端用 `fetch` 订阅本机同源 `GET /api/sessions/{sessionId}/events`。路由中的 `sessionId` 限定快照与后续事件。关联 Job 按 `origin.sessionId` 归属。
 
 1. 服务端在同一同步点登记订阅并取得一致的会话和关联 Job 快照。同步点前提交的状态体现在快照中，之后的更新按发生顺序暂存。
-2. 首条 `snapshot` 为 `{session, jobs}`，形状见 [§4.5](#45-投影形状)。客户端用它替换此前同步状态。`session` 含已持久化 transcript 的安全投影、`activeTurnId`、`pendingInteractions`、`currentPlan`、该会话的 `imports`，以及主会话的 `sideThreads` 或侧线程的 `parentAnchor`。空闲或等待交互时 `activeTurnId` 取 `null`，仅为仍在运行的前台 turn 显示「停止」。快照与实时事件都隐藏尚未 `conclude` 的 Practice 解法及尚未作答的正确答案、解释和参考答案，隐藏规则见 [§4.5](#45-投影形状)。
+2. 首条 `snapshot` 为 `{session, jobs}`，形状见 [§4.5](#45-投影形状)。客户端用它替换此前同步状态。`session` 含 `entries`、`activeTurnId`、`pendingInteraction`、`currentPlan`、`imports`，以及主会话的 `sideThreads` 或侧线程的 `parentAnchor`。空闲或等待交互时 `activeTurnId` 取 `null`，仅为仍在运行的前台 turn 显示「停止」。快照与实时事件都隐藏尚未 `conclude` 的 Practice 解法及尚未作答的正确答案、解释和参考答案，隐藏规则见 [§4.5](#45-投影形状)。
 3. 快照发送完毕后，服务端依次发送暂存更新和其后的实时更新。例如，取快照时 Job 为 `running`、发送期间变为 `done`，客户端先收到 `running`，再收到 `done`。
 
 每条连接的 `streamSeq` 从 `0` 开始逐条加一。客户端发现跳号后关闭该流，并从新连接的 `snapshot` 恢复。慢客户端的队列满时，服务端关闭该连接。用户仍查看会话时重新订阅，离开会话时主动关闭。这些操作仅影响订阅，其他订阅及前台 turn 和后台 Job 继续执行。重连重建已持久化状态，断线期间仅在内存的文本增量不补播。协调方式见[架构设计 §4](architecture.md#4-流式同步与恢复)。
@@ -256,14 +283,15 @@ SessionView
   createdAt: timestamp
   updatedAt: timestamp
   activeTurnId: string | null
-  pendingInteractions: PendingInteractionView[]
+  entries: EntryView[]
+  pendingInteraction: PendingInteractionView | null
   currentPlan: PlanView | null
   imports: ImportView[]
   sideThreads?: SideThreadView[]
   parentAnchor?: ParentAnchorView
 ```
 
-主会话投影 `sideThreads`，侧线程投影 `parentAnchor`，两者互斥。
+`snapshot` 的数据为 `{session: SessionView, jobs: JobView[]}`。`entries` 按 `seq` 升序给出该会话当前全部已落盘记录，客户端整体替换；快照即该会话的完整视图。主会话投影 `sideThreads`，侧线程投影 `parentAnchor`，两者互斥。
 
 ```text
 EntryView
@@ -304,6 +332,8 @@ ToolResultView
 
 内容块按 `type` 取文本、图片或文件，定义见[数据模型 §4.3](data-model.md#43-transcript-entry)。
 
+`grade` 只由 `probe`、`quiz` 的确定性判分填写；`recall`、`explain`、`problem` 的评估出现在后续助手消息里，不写回原 `tool_result`。投影省略 `causedByToolCallId` 与 `evidenceToolCallId` 等内部关联字段，因果通过 `tool_result.effectEntryId` 指向。
+
 ```text
 PlanView
   planId: string
@@ -314,7 +344,6 @@ PendingInteractionView
   toolCallId: string
   type: "ask_user_question" | "probe" | "recall" | "quiz" | "explain" | "problem"
   plan?: { planId: string, nodeId: string, stepId: string }
-  stepId?: string
 
 ImportView
   importId: string
@@ -327,7 +356,7 @@ ImportView
   sourceAvailability: SourceAvailability
 
 SideThreadView
-  sessionId: string
+  sideThreadSessionId: string
   title: string
   createdAt: timestamp
   anchor: { entryId: string, stepId?: string }
@@ -338,18 +367,42 @@ ParentAnchorView
   stepId?: string
 ```
 
-非卡片工具不投影原始参数，其效果由 `tool_result` 与 `effectEntryId` 表示。卡片工具按下列白名单投影参数。
+待答卡片只投影定位信息，题面从对应 `tool_call` entry 的 `params` 读取。每个会话至多一个待答交互，因此 `pendingInteraction` 为单值。
 
-| 工具 | 作答前可见 | 作答后追加 |
-| --- | --- | --- |
-| `ask_user_question` | `question`、`options`、`multiSelect` | 无 |
-| `probe` | `question`、`options` | `explanation`、`correctOptionId` |
-| `recall` | `question` | `referenceAnswer` |
-| `quiz` | `type`、`stepId`、`question`、`options` | `explanation`、`correctOptionId` |
-| `explain` | `stepId`、`question` | `acceptanceCriteria`、`referenceAnswer` |
-| `problem` | `statement`、`mode` | `modelSolution`，且仅在 `conclude` 落盘后 |
+```text
+JobView
+  jobId: string
+  kind: string
+  status: "queued" | "running" | "canceling" | "done" | "error" | "aborted"
+  outcomeId?: string
+  error?: ErrorInfo
+  delivery?: "pending" | "delivered"
 
-`correctOptionId`、`explanation`、`referenceAnswer` 与 `acceptanceCriteria` 只在关联卡片已作答后投影。`modelSolution` 只在 `conclude` 落盘后投影。`problem.target` 不进入题面投影。隐藏以读取时的记录为准，不依赖客户端状态。
+JobOutcomeView
+  outcomeId: string
+  jobId: string
+  kind: string
+  completeness: "complete" | "partial"
+  summary: string
+  completedScope?: object
+  gaps?: [{ scope: object, reason: string }]
+  artifacts: [{ artifactId: string, name: string, mediaType: string, sizeBytes?: integer }]
+```
+
+`delivery` 只在任务已结算且成果可交付时出现，取值规则见 [§4.4](#44-后台-job-的运行与交付)。`JobOutcomeView` 不内联产物字节，读取走产物路由。
+
+非卡片工具不投影原始参数，其效果由 `tool_result` 与 `effectEntryId` 表示。卡片工具的 `tool_call.params` 只投影作答前可见字段，且不随作答改变。
+
+| 工具 | `params` 可见字段 |
+| --- | --- |
+| `ask_user_question` | `question`、`options`、`multiSelect` |
+| `probe` | `question`、`options` |
+| `recall` | `question` |
+| `quiz` | `type`、`stepId`、`question`、`options` |
+| `explain` | `stepId`、`question` |
+| `problem` | `statement`、`mode` |
+
+作答后追加的内容只经 `tool_result.reveal` 提供：`probe` 与 `quiz` 给 `explanation`、`correctOptionId`；`recall` 给 `referenceAnswer`；`explain` 给 `referenceAnswer`、`acceptanceCriteria`；`problem` 的 `modelSolution` 只由 `conclude` 的 `tool_result.reveal` 提供。`problem.target` 不进入题面投影。隐藏以读取时的记录为准，不依赖客户端状态。
 
 ## 5. Agent 角色与阶段门控
 
@@ -387,9 +440,9 @@ Prober 上下文只提供满足 `isLearnerAnswer(entry)` 的可引用回答 ID�
 | `step_start` | `{nodeId: string}` | 服务端校验当前计划节点，创建 `stepId` 并返回 `{stepId, planId, nodeId}`。同一调用重试复用原结果，同一时刻只允许一个开放 step |
 | `quiz` | `{type, stepId: string, question: string, options: [{id: string, label: string}], explanation: string, correctOptionId: string}`，`type` 为 `predict` 或 `check` | 服务端按 ID 判分。正确答案与解释在作答前不进入客户端投影。学习者以结构化答案操作回应，服务端记录结果并返回判分与 reveal |
 | `explain` | `{stepId: string, question: string, referenceAnswer: string, acceptanceCriteria?: string[]}` | 自由回忆检查。参考答案和判分要点作答前不进入客户端投影，回答作为当前 step 的学习证据 |
-| `step_complete` | `{stepId: string, checkToolCallId: string}` | 服务端验证所引用的是该 step 最近一次已回答的 Check。错误的选择题答案不能结算为 `passed`。自由回答的通过判定由 Teacher 作出，并记录引用的 Check 调用 |
-| `problem` | `{statement: string, mode: "calculation" \| "explanation" \| "debugging" \| "design", target?: {kind: "goal" \| "proposition" \| "topic", id?: string}, modelSolution: string}` | 该调用的 `toolCallId` 即题目身份，不另建题目实体。`target` 供内部选题和复测使用，不投影到题面：`goal` 的 `id` 取承载该目标的 Teach 会话 `sessionId`，`proposition` 的 `id` 取 `propositionId`，`topic` 省略 `id`；服务端校验 `goal` 与 `proposition` 的引用存在。仅在 `conclude` 后可展示 `modelSolution` |
-| `conclude` | `{outcome: "solved" \| "not_solved" \| "abandoned", verdict: "independent" \| "assisted" \| "incomplete", rung: 0 \| 1 \| 2 \| 3, missClass: "retrieval" \| "discrimination" \| "execution" \| "concept_structure" \| "unknown" \| "none", retest: boolean, retestOfProblemToolCallId?: string}` | 结束活动题并记录判读。`retest` 表示本题需在此后复测；`retestOfProblemToolCallId` 表示本题复测的是哪一题，指向原题 `problem` 调用的 `toolCallId`，存在时 `target` 须与原题一致。`rung` 是已用最高提示层级，正确且无误解时 `missClass` 为 `none` |
+| `step_complete` | `{stepId: string, checkToolCallId: string}` | 服务端验证所引用的是该 step 最近一次已回答的 Check。引用非本 step 的 Check 返回 `check_not_in_step`，已答但未通过返回 `check_not_passed`；错误的选择题答案不能结算为 `passed`。自由回答的通过判定由 Teacher 作出，并记录引用的 Check 调用 |
+| `problem` | `{statement: string, mode: "calculation" \| "explanation" \| "debugging" \| "design", target?: {kind: "goal" \| "proposition" \| "topic", id?: string}, modelSolution: string}` | 该调用的 `toolCallId` 即题目身份，不另建题目实体。`target` 供内部选题和复测使用，不投影到题面：`goal` 的 `id` 取承载该目标的 Teach 会话 `sessionId`，`proposition` 的 `id` 取 `propositionId`，`topic` 省略 `id`；服务端校验 `goal` 与 `proposition` 的引用存在；`topic` 带 `id` 或 `goal`/`proposition` 缺 `id` 时返回 `target_invalid`。仅在 `conclude` 后可展示 `modelSolution` |
+| `conclude` | `{outcome: "solved" \| "not_solved" \| "abandoned", verdict: "independent" \| "assisted" \| "incomplete", rung: 0 \| 1 \| 2 \| 3, missClass: "retrieval" \| "discrimination" \| "execution" \| "concept_structure" \| "unknown" \| "none", retest: boolean, retestOfProblemToolCallId?: string}` | 结束活动题并记录判读。`retest` 表示本题需在此后复测；`retestOfProblemToolCallId` 表示本题复测的是哪一题，指向原题 `problem` 调用的 `toolCallId`，存在时 `target` 须与原题一致，不合法返回 `retest_target_invalid`。`rung` 是已用最高提示层级，正确且无误解时 `missClass` 为 `none` |
 
 接纳 Teacher 的 `quiz` 或 `explain` 时，由服务端解析当时有效的 `{planId, nodeId, stepId}` 并写入交互记录。服务端维护原始题目参数与客户端安全投影。结构化答案提交后，`tool_result` 记录答案及服务端判分；自由回答由模型结合服务端保存的参考答案评估。通过的 Check 结算 step 为 `passed`。重规划时开放 step 结算为 `superseded`。自由回答与结题 verdict 保留为会话证据，图谱仅接收有来源的知识命题与推理关系。
 
@@ -433,7 +486,7 @@ flowchart TD
 | --- | --- | --- |
 | `research` | `{question: string, context?: string}` | 交付 brief 和来源 URL。未配置搜索能力时报告缺失。搜索和读取已知 URL 是两项能力，URL 读取按 §8 公网地址与逐跳重定向规则校验 |
 | `pdf` | `{path: string, question: string}` | 交付 brief 与页码或来源线索。遵循文件授权与无 OCR 边界 |
-| `visual` | `{brief: string, image?: string, pdf?: {path, page}}` | 交付 SVG 或标注图的产物引用。`image` 和 `pdf` 互斥，路径限用户授权资料 |
+| `visual` | `{brief: string, image?: string, pdf?: {path, page}}` | 交付 SVG 或标注图的产物引用。`image` 和 `pdf` 互斥，同时提供返回 `argument_conflict`；路径限用户授权资料 |
 | `demo` | `{title: string, brief: string}` | 交付经检查的交互演示。演示在 sandbox iframe 内运行。失败与部分产物须明确，结论正确性须另有依据 |
 
 四种工具共用 [§4.4](#44-后台-job-的运行与交付) 的 `{jobId}` 回执及交付行为。各类 outcome 的任务专属 payload 见[数据模型 §4.6](data-model.md#46-后台-job)。`read_job_outcome(jobId)` 仅可读取当前 Agent 所属会话或来源授权的 Job。
@@ -441,7 +494,7 @@ flowchart TD
 ### 6.6 工具 schema 约定
 
 - 工具输入用 TypeBox 定义：未标 `?` 的字段必填，枚举取定义值；对象与数组的嵌套层同样声明 `additionalProperties: false`。
-- 执行顺序为 schema 校验、角色 allowlist、业务门控（会话状态、引用归属、计划与 step 归属）。任一失败都不产生领域副作用。
+- 执行顺序为 schema 校验、角色 allowlist、业务门控（会话状态、引用归属、计划与 step 归属）。任一失败都不产生领域副作用。schema 表达不了的约束（互斥参数、条件必填、跨记录引用）由业务门控校验，失败按 `argument_conflict`、`target_invalid`、`check_not_in_step` 等码返回。
 - schema 校验失败写成该 `tool_call` 的失败 `tool_result`（`invalid_request`），由模型在下一轮自行修正，不结算 turn；业务门控失败按 [§2.2](#22-错误码)的对应 `code` 返回。
 - 工具定义不携带独立 `schemaVersion`。`tool_call` 持久化 `toolName` 与校验前原始参数；读取旧记录时按当前 schema 宽松解析并原样保留未知字段，跨版本变化只影响新调用。
 - ID 字段取非空字符串。存在性与归属属于业务校验，不校验 UUID 文本格式。
@@ -482,13 +535,13 @@ flowchart TD
 
 | 待决项 | 冻结时机 |
 | --- | --- |
-| 除 §4.1 会话创建、结构化交互作答与持久导入，§4.2 turn 时序，§4.3 SSE 订阅，§4.4 Job outcome 与产物读取和 §4.5 投影形状以外的 HTTP JSON 路由、桌面能力传递、公开 IPC 签名和设置更新 API | 应用骨架及对应 API 实现前 |
+| 尚未给出路由与回执的 HTTP JSON 操作（会话列表、设置更新、图谱维护、删除预览、导出恢复与清空）、桌面能力传递与公开 IPC 签名 | 应用骨架及对应 API 实现前 |
 | SSE 订阅的连接内队列容量、慢连接上限与 token 批处理窗口的实测取值 | SSE 实现前 |
 | Provider 登录 pending 的详细操作回执、认证失败映射和删除冲突的 slot 列表字段 | 登录和连接删除实现前 |
 | Provider 专用请求参数、原始 usage 字段映射和账单币种映射 | Provider 适配实现前 |
 | 工具 allowlist 的完整矩阵、按角色开关的 UI 和模型能力声明 | Agent 工具注册实现前 |
 | 命题查询分页、图谱详情字段和 ReasoningChain/Source 的 UI 投影 | 图谱查询 UI 实现前 |
-| Job 列表分页、任务详情字段、会话流以外的订阅及操作回执 | 后台任务 UI 实现前。状态机、outcome 和恢复语义已在 §4.4 冻结 |
+| Job 列表分页、会话流以外的订阅及操作回执 | 后台任务 UI 实现前。状态机、outcome 形状与恢复语义已在 §4.4 与 §4.5 冻结 |
 | 授权目录选择 UI、文件工具精确 schema、资源上限实测值和解析错误细目 | 文件能力实现前 |
 | 图谱纠错、拆分、合并及删除预览、依赖确认和并发失败回执 | 图谱维护 UI 实现前 |
 | 导出、恢复、清空的确认界面、进度和失败呈现 | 数据管理 UI 实现前 |
@@ -496,7 +549,7 @@ flowchart TD
 
 ## 10. 契约验收基线
 
-- 覆盖 `POST /api/sessions` 的同键复用、同键换 `kind` 冲突与首个目标消息生成标题；核对作答、显式跳过、重复提交与跨重启待答的回执。校验 §2.2 的 `code` 集合与各码的 `details` 允许字段，客户端只按 `code`、`category` 与 `retryable` 分支。核对 §4.5 投影隐藏未作答的正确答案、解释、参考答案与 Practice 解法，以及 `sideThreads`、`parentAnchor`、`imports`、`pendingInteractions` 的字段与互斥。
+- 覆盖 `POST /api/sessions` 的同键复用、同键换 `kind` 冲突与首个目标消息生成标题；核对作答、显式跳过、重复提交与跨重启待答的回执。校验 §2.2 的 `code` 集合与已定义 `details` 的码，客户端只按 `code`、`category` 与 `retryable` 分支。核对 §4.5 投影隐藏未作答的正确答案、解释、参考答案与 Practice 解法，以及 `entries`、`sideThreads`、`parentAnchor`、`imports`、`pendingInteraction` 的字段与互斥。
 - 用协议测试覆盖角色 allowlist、阶段门控、工具 schema 必填性与未知字段拒绝、统一错误 envelope、Probe 枚举与 `isLearnerAnswer`、计划 DAG 和历史归属、step ID 与交互归属、服务端判分及答案投影。用 Mermaid 子集 fixtures 覆盖重复 ID、边、环、非法语法、排序和 label 比较。覆盖同一节点多个 step、失败复测复用 ID、通过后结算、重规划后旧 ID 保留，以及 Practice 解法隐藏和 prompt-level continue。
 - 模拟前台写入失败、回执丢失、同键并发、同键换内容、新键遇活动轮次和进程重启。核对原回执、输入只落盘一次、首次接纳才启动模型。覆盖对象字段顺序判等和正文／引用／附件顺序变更。模拟卡片展示后 turn 结算为 `waiting`、重启恢复待答卡片、答案以新 turn 续接原 tool call、普通文字跳过卡片及重复答案幂等。读取旧 transcript 时核对旧输入可读。检查停止、重复停止、跨会话停止及与完成竞态的首个落盘终态。
 - 覆盖会话隔离与快照交接，包括取快照前已完成和发送快照时完成的 Job。对照先快照后更新、连接内连续编号、跳号、慢连接、主动离开及重连前后任务继续。校验 `snapshot` 中 `currentPlan`、待答交互和 imports、七类事件的投影、UTF-16 offset、按调用 ID 清理进度以及答案字段隐藏。
