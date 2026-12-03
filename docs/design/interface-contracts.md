@@ -125,17 +125,17 @@ HTTP API、Agent 工具和 Job 终态共用 `{code, category, retryable, userMes
 
 #### 会话创建
 
-`POST /api/sessions` 接受 `{clientRequestId, kind}`，`kind` 取 `teach` 或 `practice`；侧线程只能从父会话创建，其他取值返回 `invalid_request`。服务端在会话行保存 `creationRequestId` 与 `creationInputDigest`，后者对 `{kind}` 按 RFC 8785 规范化后计算 SHA-256。
+`POST /api/sessions` 接受 `{clientRequestId, kind}`，`kind` 取 `teach` 或 `practice`；侧线程只能从父会话创建，其他取值返回 `invalid_request`。服务端在会话行保存 `creationRequestId` 与 `creationInputDigest`；摘要的规范化对象、编码与样例见[数据模型 §4.2](data-model.md#42-学习会话)。
 
 首次提交返回 HTTP `201` 和 `{sessionId, kind, title, createdAt}`，`title` 初始为「新会话」。相同键与相同 `kind` 重试返回 HTTP `200` 和原回执；相同键但 `kind` 不同返回 HTTP `409`（`idempotency_conflict`）。创建会话不接纳首条消息、不启动模型 turn；首个目标仍通过普通 turn 提交，并按[数据模型 §4.2](data-model.md#42-学习会话)的规则生成持久 `title`。
 
 #### 侧线程
 
-`POST /api/sessions/{sessionId}/side-threads` 接受 `{clientRequestId, anchorEntryId, anchorStepId?}`。父会话须为 `teach` 或 `practice`，侧线程不能嵌套。锚点必须是已持久化 entry；如提供 `anchorStepId`，该步骤须已在锚点位置开始。成功返回 `{sideThreadSessionId, title: "新会话"}`。请求键保存为 `creationRequestId`；`creationInputDigest` 对 `kind`、父会话与锚点字段按 RFC 8785 规范化后计算 SHA-256 并持久化。首次提交返回 HTTP `201`，相同键和内容重试返回 HTTP `200` 和原 session，键相同但锚点不同返回 HTTP `409`。随后用普通 turn 提交操作发送首条目标消息。
+`POST /api/sessions/{sessionId}/side-threads` 接受 `{clientRequestId, anchorEntryId, anchorStepId?}`。父会话须为 `teach` 或 `practice`，侧线程不能嵌套。锚点必须是已持久化 entry；如提供 `anchorStepId`，该步骤须已在锚点位置开始。成功返回 `{sideThreadSessionId, title: "新会话"}`。请求键保存为 `creationRequestId`；`creationInputDigest` 的规范化对象含 `kind`、父会话与锚点字段，编码见[数据模型 §4.2](data-model.md#42-学习会话)。首次提交返回 HTTP `201`，相同键和内容重试返回 HTTP `200` 和原 session，键相同但锚点不同返回 HTTP `409`。随后用普通 turn 提交操作发送首条目标消息。
 
 侧线程普通 turn 和待答卡片遵循 §4.2 的接纳与结算规则，但活动 turn 和 pending interaction 仅在所属侧线程内互斥。主会话 turn 与侧线程 turn 可以同时进行。侧线程从父会话快照读取 `seq` 不大于锚点 entry 所属 `seq` 的记录；之后追加的主会话 entry 不进入该侧线程上下文。
 
-`POST /api/sessions/{sessionId}/side-threads/{sideThreadSessionId}/return` 接受 `{clientRequestId, sourceEntryIds, summary}`。仅父会话可接收该侧线程的返回；`sourceEntryIds` 必须非空、无重复且全部属于侧线程，不满足时返回 `side_thread_return_invalid`。服务端对 `sideThreadSessionId`、`sourceEntryIds` 与 `summary` 按 RFC 8785 规范化后计算 SHA-256，将请求键、摘要和来源 entry IDs 写入父会话的 `side_thread_return`，不复制侧线程 transcript。首次提交返回 HTTP `201` 和 `{entryId}`；相同键、相同内容重试返回 HTTP `200` 和原 `entryId`，相同键但内容不同返回 HTTP `409`。返回摘要不启动模型 turn；用户之后可用普通 turn 继续主线。若父会话已有活动 turn，摘要按会话写入顺序落盘，但不注入已开始的模型上下文。
+`POST /api/sessions/{sessionId}/side-threads/{sideThreadSessionId}/return` 接受 `{clientRequestId, sourceEntryIds, summary}`。仅父会话可接收该侧线程的返回；`sourceEntryIds` 必须非空、无重复且全部属于侧线程，不满足时返回 `side_thread_return_invalid`。服务端按[数据模型 §4.2](data-model.md#42-学习会话)的摘要规则对 `sideThreadSessionId`、`sourceEntryIds` 与 `summary` 计算摘要，把请求键写入 `clientRequestId`、摘要写入 `inputDigest`、来源 entry IDs 与摘要文本写入父会话的 `side_thread_return` payload，不复制侧线程 transcript。首次提交返回 HTTP `201` 和 `{entryId}`；相同键、相同内容重试返回 HTTP `200` 和原 `entryId`，相同键但内容不同返回 HTTP `409`。返回摘要不启动模型 turn；用户之后可用普通 turn 继续主线。若父会话已有活动 turn，摘要按会话写入顺序落盘，但不注入已开始的模型上下文。
 
 父会话快照的 `sideThreads` 给出 `sideThreadSessionId`、标题、创建时间和锚点。打开任一 session 的 SSE 路由时，快照恢复其独立 transcript、活动 turn、待答交互和任务；侧线程快照附 `parentAnchor`。删除侧线程会在同一事务中删除父会话引用它的 `side_thread_return` entries。删除父会话会级联删除全部侧线程及其 Jobs、outcomes、usage 和产物文件。
 

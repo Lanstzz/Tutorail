@@ -178,7 +178,14 @@ LearningSession
 
 `sessionId` 是不透明标识。Teach 的 Prober 与 Teacher 阶段共用会话。`side_thread` 使用独立 Session 和 TranscriptEntry，`parentSessionId` 指向一个 `teach` 或 `practice` 主会话，`anchorEntryId`/`anchorStepId` 固定创建时的主线位置。侧线程不能再作为其他侧线程的父会话。所有会话在创建时保存 `creationRequestId` 和 `creationInputDigest`，由 `creationRequestId` 唯一定位创建请求；相同请求重试复用原会话，键相同但内容不同返回冲突。`kind=side_thread` 时父会话和锚点字段必须存在，其他 session kind 必须省略。锚点 entry 必须属于父会话；若提供 `anchorStepId`，该步骤必须已在锚点位置之前或当时开始。侧线程模型上下文只读使用父会话中 `seq` 不大于锚点 entry 的记录，包含锚点 entry，不读取其后的记录。侧线程的普通输入、待答交互、前台 turn、Job 和 usage 均归属独立 Session，不改变父会话的活动 turn。创建侧线程时不接纳首条学习者消息，首个目标仍通过普通 turn 提交。首个非空目标消息去除首尾空白并折叠连续空白，截取前 80 个 Unicode code point 作为持久 `title`；没有目标消息时显示「新会话」。TranscriptEntry、PlanSnapshot 和 UsageRecord 使用独立 SQLite 行，以 `sessionId` 外键归属。阶段、待答问题、当前 reasoning step 与 Practice 活动题由 entries 派生。reasoning step 由 `step_started` 与 `step_settled` entries 标识和结算。
 
-`creationRequestId` 等于创建请求的 `clientRequestId`。`creationInputDigest` 对 `kind` 以及侧线程的父会话 ID、锚点 entry ID 和可选 step ID 按 RFC 8785 规范化后计算 SHA-256。
+`creationRequestId` 等于创建请求的 `clientRequestId`。`creationInputDigest` 的规范化对象为 `{kind, parentSessionId, anchorEntryId, anchorStepId}`，缺失字段取 `null`。侧线程返回摘要的规范化对象为 `{sideThreadSessionId, sourceEntryIds, summary}`，`sourceEntryIds` 按提交顺序参与摘要。两者的编码与 `inputDigest` 相同：经 RFC 8785 规范化后计算 UTF-8 字节的 SHA-256，以 64 位小写十六进制持久化。规范化结果的成员按 UTF-16 code unit 排序、不含空白，例如：
+
+```text
+Teach         {"anchorEntryId":null,"anchorStepId":null,"kind":"teach","parentSessionId":null}
+Practice      {"anchorEntryId":null,"anchorStepId":null,"kind":"practice","parentSessionId":null}
+侧线程        {"anchorEntryId":"0190…","anchorStepId":null,"kind":"side_thread","parentSessionId":"0190…"}
+侧线程返回    {"sideThreadSessionId":"0190…","sourceEntryIds":["0190…","0190…"],"summary":"…"}
+```
 
 #### 前台 turn 的接纳与结算
 
