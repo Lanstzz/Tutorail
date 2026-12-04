@@ -99,7 +99,7 @@ jobs:
         run: |
           set -euo pipefail
           archive_path="$RUNNER_TEMP/tutorail-linux-x64-${CANDIDATE_SHA}.tar.gz"
-          tar --exclude='.next/cache' -czf "$archive_path" .next dist node_modules package.json package-lock.json
+          tar --exclude='.next/cache' -czf "$archive_path" .next dist node_modules package.json package-lock.json next.config.ts tsconfig.json app
           printf 'archive_path=%s\n' "$archive_path" >> "$GITHUB_OUTPUT"
           printf 'Packaged unsigned candidate `%s`.\n' "$CANDIDATE_SHA" >> "$GITHUB_STEP_SUMMARY"
 
