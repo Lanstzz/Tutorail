@@ -100,9 +100,16 @@ function inspectProject(root) {
     readSourceFile(filePath, sourceFiles);
   }
 
-  const compilerOptions = parsedConfig.options;
+  const project = {
+    root,
+    compilerOptions: parsedConfig.options,
+    sourceFiles,
+    sharedPackageAllowlist,
+    failures,
+  };
+
   for (const entry of clientEntries) {
-    checkClientClosure(entry, root, compilerOptions, sourceFiles, failures);
+    checkClientClosure(entry, project);
   }
 
   for (const filePath of sourcePaths) {
@@ -113,17 +120,17 @@ function inspectProject(root) {
     checkInlineDisableDirectives(sourceFile, root, failures);
 
     if (isWithin(join(root, "src/shared"), filePath)) {
-      checkSharedDependencies(filePath, root, compilerOptions, sourceFiles, sharedPackageAllowlist, failures);
+      checkSharedDependencies(filePath, project);
     }
 
     if (isWithin(join(root, "app"), filePath) && !isWithin(join(root, "app/api"), filePath)) {
-      checkAppServerImports(filePath, root, compilerOptions, sourceFiles, failures);
+      checkAppServerImports(filePath, project);
     }
   }
 
   for (const pageEntry of sourcePaths) {
     if (isPageOrLayout(pageEntry, root)) {
-      checkPageClosure(pageEntry, root, compilerOptions, sourceFiles, failures);
+      checkPageClosure(pageEntry, project);
     }
   }
 
@@ -208,13 +215,9 @@ function hasUseClientDirective(sourceFile) {
   return false;
 }
 
-function checkClientClosure(entry, root, compilerOptions, sourceFiles, failures) {
-  walkDependencyClosure(entry, root, compilerOptions, sourceFiles, failures, true, (
-    sourceFile,
-    reference,
-    resolvedPath,
-    chain,
-  ) => {
+function checkClientClosure(entry, project) {
+  const { root, failures } = project;
+  walkDependencyClosure(entry, project, true, (sourceFile, reference, resolvedPath, chain) => {
     const violation = clientDependencyViolation(reference.specifier, resolvedPath, root);
     if (violation) {
       failures.push(
@@ -224,15 +227,8 @@ function checkClientClosure(entry, root, compilerOptions, sourceFiles, failures)
   });
 }
 
-function walkDependencyClosure(
-  entry,
-  root,
-  compilerOptions,
-  sourceFiles,
-  failures,
-  rejectNonLiteralDynamicImports,
-  inspectReference,
-) {
+function walkDependencyClosure(entry, project, rejectNonLiteralDynamicImports, inspectReference) {
+  const { root, compilerOptions, sourceFiles, failures } = project;
   const visited = new Set();
   const pending = [{ filePath: entry, chain: [entry] }];
 
@@ -266,7 +262,8 @@ function walkDependencyClosure(
   }
 }
 
-function checkSharedDependencies(filePath, root, compilerOptions, sourceFiles, allowedPackages, failures) {
+function checkSharedDependencies(filePath, project) {
+  const { root, compilerOptions, sourceFiles, sharedPackageAllowlist, failures } = project;
   const sourceFile = sourceFiles.get(filePath);
   if (!sourceFile) {
     return;
@@ -287,7 +284,7 @@ function checkSharedDependencies(filePath, root, compilerOptions, sourceFiles, a
       !isWithin(join(root, "src/shared"), resolvedPath)
     ) {
       reason = "src/shared may depend only on src/shared modules";
-    } else if (packageName && !allowedPackages.has(packageName)) {
+    } else if (packageName && !sharedPackageAllowlist.has(packageName)) {
       reason = `src/shared package ${packageName} is not on the approved allowlist`;
     }
 
@@ -299,7 +296,8 @@ function checkSharedDependencies(filePath, root, compilerOptions, sourceFiles, a
   }
 }
 
-function checkAppServerImports(filePath, root, compilerOptions, sourceFiles, failures) {
+function checkAppServerImports(filePath, project) {
+  const { root, compilerOptions, sourceFiles, failures } = project;
   const sourceFile = sourceFiles.get(filePath);
   if (!sourceFile) {
     return;
@@ -324,13 +322,9 @@ function checkAppServerImports(filePath, root, compilerOptions, sourceFiles, fai
   }
 }
 
-function checkPageClosure(pageEntry, root, compilerOptions, sourceFiles, failures) {
-  walkDependencyClosure(pageEntry, root, compilerOptions, sourceFiles, failures, false, (
-    sourceFile,
-    reference,
-    resolvedPath,
-    chain,
-  ) => {
+function checkPageClosure(pageEntry, project) {
+  const { root, failures } = project;
+  walkDependencyClosure(pageEntry, project, false, (sourceFile, reference, resolvedPath, chain) => {
     const violation = pageDependencyViolation(reference.specifier, resolvedPath, root);
     if (violation) {
       failures.push(
