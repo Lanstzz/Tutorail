@@ -12,7 +12,7 @@ let serviceBaseUrl: string | undefined;
 let serviceSupervisor: ReturnType<typeof createServiceSupervisor> | undefined;
 let isShuttingDown = false;
 let serviceFailureReported = false;
-let serviceStatus: ServiceStatus = { state: "starting" };
+let serviceStatus: ServiceStatus = { state: "failed" };
 const isWindowSmoke = process.env.TUTORAIL_ELECTRON_SMOKE === "1";
 
 function reportMainProcessError(title: string, error: unknown): void {
@@ -92,13 +92,22 @@ async function openMainWindow(baseUrl: string): Promise<void> {
     window.show();
     if (isWindowSmoke) {
       console.log("[window-smoke] window shown");
-      setTimeout(() => window.close(), 250);
     }
   });
   await window.loadURL(baseUrl);
+
+  if (isWindowSmoke) {
+    const bridgeKeys = await window.webContents.executeJavaScript(
+      "Object.keys(window.tutorail ?? {}).sort().join(\",\")",
+    );
+    console.log(`[window-smoke] bridge ${String(bridgeKeys)}`);
+    window.close();
+    app.quit();
+  }
 }
 
-function installDesktopBridge(serviceOrigin: string, serviceToken: string): void {
+function installDesktopBridge(serviceBaseUrl: string, serviceToken: string): void {
+  const serviceOrigin = new URL(serviceBaseUrl).origin;
   const bridge = createDesktopBridge({
     appInfo: { version: app.getVersion(), platform: process.platform },
     serviceOrigin,

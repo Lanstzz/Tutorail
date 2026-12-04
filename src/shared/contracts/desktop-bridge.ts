@@ -21,18 +21,25 @@ export type AppInfo = {
   platform: string;
 };
 
-export type ServiceState = "starting" | "ready" | "failed";
+export type ServiceState = "ready" | "failed";
 
 export type ServiceStatus = {
   state: ServiceState;
 };
 
-export type BridgeError = {
-  code: "capability_denied" | "internal_error";
-  category: "permission" | "internal";
-  retryable: boolean;
-  userMessage: string;
-};
+export type BridgeError =
+  | {
+      code: "capability_denied";
+      category: "permission";
+      retryable: false;
+      userMessage: string;
+    }
+  | {
+      code: "internal_error";
+      category: "internal";
+      retryable: false;
+      userMessage: string;
+    };
 
 export type BridgeResult<T> = { ok: true; value: T } | { ok: false; error: BridgeError };
 

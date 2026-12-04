@@ -43,7 +43,7 @@ test("主进程调用失败时返回 internal_error 信封且不泄露异常消�
 
   assert.equal(result.error.code, "internal_error");
   assert.equal(result.error.category, "internal");
-  assert.equal(result.error.retryable, true);
+  assert.equal(result.error.retryable, false);
   assert.equal(result.error.userMessage.includes("secret-token-abc"), false);
 });
 

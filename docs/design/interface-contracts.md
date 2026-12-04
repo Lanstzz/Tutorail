@@ -70,7 +70,7 @@ HTTP API、Agent 工具和 Job 终态共用 `{code, category, retryable, userMes
 | `outcome_not_found` | not_found | 404 | false | Job 没有已落盘的可读 outcome |
 | `artifact_not_found` | not_found | 404 | false | artifact 不存在或不属于该 outcome |
 | `source_not_found` | not_found | 404 | false | 来源记录不存在 |
-| `capability_denied` | permission | 403 | false | 缺少或使用了无效的桌面能力凭据 |
+| `capability_denied` | permission | 403 | false | 缺少或使用了无效的桌面能力凭据，或桌面桥接拒绝了未知能力与非受信来源 |
 | `origin_forbidden` | permission | 403 | false | Host 或 Origin 不在本机允许范围 |
 | `path_not_authorized` | permission | 403 | false | 路径越界、未授权，或符号链接越过授权范围 |
 | `tool_not_allowed` | permission | 403 | false | 工具不在当前角色的 allowlist |
@@ -423,7 +423,7 @@ Renderer 运行在无 Node.js 权限的沙箱页面中，桌面能力与带凭�
 ```ts
 type TutorailBridge = {
   getAppInfo(): Promise<BridgeResult<{ version: string; platform: string }>>;
-  getServiceStatus(): Promise<BridgeResult<{ state: "starting" | "ready" | "failed" }>>;
+  getServiceStatus(): Promise<BridgeResult<{ state: "ready" | "failed" }>>;
 };
 ```
 
@@ -432,7 +432,7 @@ type TutorailBridge = {
 | `window.tutorail.getAppInfo()` | `app.getInfo` | 无 | `{version, platform}`，`platform` 取 Node.js 平台名 |
 | `window.tutorail.getServiceStatus()` | `runtime.getStatus` | 无 | `{state}` |
 
-桥接共用一个 IPC 通道 `tutorail:bridge`，主进程按 `capability` allowlist 分发。每次调用返回 §2.1 的结果信封：成功为 `{ok: true, value}`，失败为 `{ok: false, error}`，`error` 复用 §2.1 的 `{code, category, retryable, userMessage}` 且不新增错误码。未知 `capability`、`senderFrame` 不在本机服务源，或调用来自其他窗口时返回 `capability_denied`；主进程处理失败返回 `internal_error`。`userMessage` 不含异常消息、路径或令牌。
+桥接共用一个 IPC 通道 `tutorail:bridge`，主进程按 `capability` allowlist 分发。每次调用返回 §2.1 的结果信封：成功为 `{ok: true, value}`，失败为 `{ok: false, error}`，`error` 复用 §2.1 的 `{code, category, retryable, userMessage}` 且不新增错误码。未知 `capability` 或 `senderFrame` 不在本机服务源时返回 `capability_denied`；主进程处理失败返回 `internal_error`。`userMessage` 不含异常消息、路径或令牌。
 
 `window.tutorail` 的值契约与 `capability` 集合定义在 `src/shared/contracts/desktop-bridge.ts`。preload 在渲染环境中除 `electron` 外不加载其他模块，通道名与全局名以常量内联，并由测试核对与共享契约一致；该接口不透传 `ipcRenderer`、`invoke`、`require` 或任何 Node.js 对象。
 

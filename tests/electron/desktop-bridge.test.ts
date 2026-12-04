@@ -80,6 +80,6 @@ test("主进程处理失败转成 internal_error 且不泄露异常消息", asyn
 
   assert.equal(result.error.code, "internal_error");
   assert.equal(result.error.category, "internal");
-  assert.equal(result.error.retryable, true);
+  assert.equal(result.error.retryable, false);
   assert.equal(result.error.userMessage.includes("secret-token-abc"), false);
 });

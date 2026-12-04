@@ -22,8 +22,8 @@ const capabilityDenied = {
 const internalError = {
   code: "internal_error",
   category: "internal",
-  retryable: true,
-  userMessage: "桌面桥接调用失败，请稍后重试。",
+  retryable: false,
+  userMessage: "桌面桥接发生内部错误，请重新启动应用。",
 } as const;
 
 export function createDesktopBridge(options: DesktopBridgeOptions) {

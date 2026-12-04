@@ -16,8 +16,8 @@ type BridgeInvoke = (channel: string, capability: BridgeCapability) => Promise<u
 const internalError: BridgeError = {
   code: "internal_error",
   category: "internal",
-  retryable: true,
-  userMessage: "桌面桥接调用失败，请稍后重试。",
+  retryable: false,
+  userMessage: "桌面桥接不可用，请重新启动应用。",
 };
 
 function call<T>(invoke: BridgeInvoke, capability: BridgeCapability): Promise<BridgeResult<T>> {

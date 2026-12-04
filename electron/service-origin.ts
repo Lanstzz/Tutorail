@@ -1,16 +1,20 @@
-export function isServiceOrigin(candidateUrl: string, serviceOrigin: string): boolean {
+function parseUrl(candidateUrl: string): URL | undefined {
   try {
-    return new URL(candidateUrl).origin === serviceOrigin;
+    return new URL(candidateUrl);
   } catch {
-    return false;
+    return undefined;
   }
 }
 
+export function isServiceOrigin(candidateUrl: string, serviceOrigin: string): boolean {
+  return parseUrl(candidateUrl)?.origin === serviceOrigin;
+}
+
 export function isServiceApiRequest(candidateUrl: string, serviceOrigin: string): boolean {
-  try {
-    const parsed = new URL(candidateUrl);
-    return parsed.origin === serviceOrigin && parsed.pathname.startsWith("/api/");
-  } catch {
-    return false;
-  }
+  const parsed = parseUrl(candidateUrl);
+  return (
+    parsed !== undefined &&
+    parsed.origin === serviceOrigin &&
+    parsed.pathname.startsWith("/api/")
+  );
 }
