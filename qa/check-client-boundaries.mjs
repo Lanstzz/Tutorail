@@ -102,7 +102,7 @@ function inspectProject(root) {
 
   const compilerOptions = parsedConfig.options;
   for (const entry of clientEntries) {
-    checkClientClosure(entry, root, compilerOptions, sourceFiles, sharedPackageAllowlist, failures);
+    checkClientClosure(entry, root, compilerOptions, sourceFiles, failures);
   }
 
   for (const filePath of sourcePaths) {
@@ -208,7 +208,31 @@ function hasUseClientDirective(sourceFile) {
   return false;
 }
 
-function checkClientClosure(entry, root, compilerOptions, sourceFiles, allowedSharedPackages, failures) {
+function checkClientClosure(entry, root, compilerOptions, sourceFiles, failures) {
+  walkDependencyClosure(entry, root, compilerOptions, sourceFiles, failures, true, (
+    sourceFile,
+    reference,
+    resolvedPath,
+    chain,
+  ) => {
+    const violation = clientDependencyViolation(reference.specifier, resolvedPath, root);
+    if (violation) {
+      failures.push(
+        formatDependencyFailure("client", entry, sourceFile, reference, root, violation, resolvedPath, chain),
+      );
+    }
+  });
+}
+
+function walkDependencyClosure(
+  entry,
+  root,
+  compilerOptions,
+  sourceFiles,
+  failures,
+  rejectNonLiteralDynamicImports,
+  inspectReference,
+) {
   const visited = new Set();
   const pending = [{ filePath: entry, chain: [entry] }];
 
@@ -224,14 +248,16 @@ function checkClientClosure(entry, root, compilerOptions, sourceFiles, allowedSh
       continue;
     }
 
-    for (const reference of getModuleReferences(sourceFile, failures, root, entry, current.chain, true)) {
+    for (const reference of getModuleReferences(
+      sourceFile,
+      failures,
+      root,
+      entry,
+      current.chain,
+      rejectNonLiteralDynamicImports,
+    )) {
       const resolvedPath = resolveModulePath(reference.specifier, current.filePath, compilerOptions);
-      const violation = clientDependencyViolation(reference.specifier, resolvedPath, root);
-      if (violation) {
-        failures.push(
-          formatDependencyFailure("client", entry, sourceFile, reference, root, violation, resolvedPath, current.chain),
-        );
-      }
+      inspectReference(sourceFile, reference, resolvedPath, current.chain);
 
       if (resolvedPath && isProjectSource(resolvedPath, root) && sourceExtensions.has(extname(resolvedPath))) {
         pending.push({ filePath: resolvedPath, chain: [...current.chain, resolvedPath] });
@@ -299,44 +325,28 @@ function checkAppServerImports(filePath, root, compilerOptions, sourceFiles, fai
 }
 
 function checkPageClosure(pageEntry, root, compilerOptions, sourceFiles, failures) {
-  const visited = new Set();
-  const pending = [{ filePath: pageEntry, chain: [pageEntry] }];
-
-  while (pending.length > 0) {
-    const current = pending.pop();
-    if (visited.has(current.filePath)) {
-      continue;
+  walkDependencyClosure(pageEntry, root, compilerOptions, sourceFiles, failures, false, (
+    sourceFile,
+    reference,
+    resolvedPath,
+    chain,
+  ) => {
+    const violation = pageDependencyViolation(reference.specifier, resolvedPath, root);
+    if (violation) {
+      failures.push(
+        formatDependencyFailure(
+          "page or layout",
+          pageEntry,
+          sourceFile,
+          reference,
+          root,
+          violation,
+          resolvedPath,
+          chain,
+        ),
+      );
     }
-    visited.add(current.filePath);
-
-    const sourceFile = readSourceFile(current.filePath, sourceFiles);
-    if (!sourceFile) {
-      continue;
-    }
-
-    for (const reference of getModuleReferences(sourceFile, failures, root, pageEntry, current.chain, false)) {
-      const resolvedPath = resolveModulePath(reference.specifier, current.filePath, compilerOptions);
-      const violation = pageDependencyViolation(reference.specifier, resolvedPath, root);
-      if (violation) {
-        failures.push(
-          formatDependencyFailure(
-            "page or layout",
-            pageEntry,
-            sourceFile,
-            reference,
-            root,
-            violation,
-            resolvedPath,
-            current.chain,
-          ),
-        );
-      }
-
-      if (resolvedPath && isProjectSource(resolvedPath, root) && sourceExtensions.has(extname(resolvedPath))) {
-        pending.push({ filePath: resolvedPath, chain: [...current.chain, resolvedPath] });
-      }
-    }
-  }
+  });
 }
 
 function getModuleReferences(sourceFile, failures, root, entry, chain, rejectNonLiteralDynamicImports) {
