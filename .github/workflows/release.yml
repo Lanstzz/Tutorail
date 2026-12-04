@@ -1,0 +1,128 @@
+name: Release checks
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Commit SHA from main to validate for release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  release-checks:
+    name: Release checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout main with full history
+        id: checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Validate candidate SHA belongs to main
+        id: candidate
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$CANDIDATE_SHA" =~ ^[[:xdigit:]]{40}$ ]]; then
+            printf 'Candidate must be a full 40-character commit SHA.\n' >&2
+            exit 1
+          fi
+          candidate_sha="$(git rev-parse --verify "$CANDIDATE_SHA^{commit}")"
+          if ! git merge-base --is-ancestor "$candidate_sha" origin/main; then
+            printf 'Candidate SHA is not reachable from main.\n' >&2
+            exit 1
+          fi
+          printf 'candidate_sha=%s\n' "$candidate_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Check out candidate SHA
+        id: candidate-checkout
+        env:
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.candidate_sha }}
+        run: git checkout --detach "$CANDIDATE_SHA"
+
+      - name: Set up Node.js
+        id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install dependencies
+        id: dependencies
+        run: npm ci
+
+      - name: Run release verification
+        id: release-verify
+        run: npm run verify
+
+      - name: Install virtual display
+        id: xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes xvfb
+
+      - name: Run Electron window smoke
+        id: window-smoke
+        if: always()
+        run: |
+          mkdir -p artifacts/electron-smoke
+          xvfb-run --auto-servernum --server-args='-screen 0 1280x800x24' npm run smoke:electron 2>&1 | tee artifacts/electron-smoke/run.log
+
+      - name: Upload Electron smoke diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-electron-smoke-${{ github.run_id }}
+          path: artifacts/electron-smoke/
+          if-no-files-found: warn
+
+      - name: Aggregate release check results
+        if: always()
+        env:
+          REQUIRED_STEP_IDS: checkout,candidate,candidate-checkout,node,dependencies,release-verify,xvfb,window-smoke
+          STEP_RESULTS: ${{ toJSON(steps) }}
+        run: |
+          node --input-type=module <<'NODE'
+          const results = JSON.parse(process.env.STEP_RESULTS);
+          const requiredStepIds = process.env.REQUIRED_STEP_IDS.split(",");
+          let failed = false;
+
+          for (const stepId of requiredStepIds) {
+            const outcome = results[stepId]?.outcome;
+            console.log(`${stepId}: ${outcome ?? "missing"}`);
+            if (outcome !== "success") {
+              failed = true;
+            }
+          }
+
+          if (failed) {
+            process.exitCode = 1;
+          }
+          NODE
+
+      - name: Package unsigned Linux candidate
+        id: package
+        if: success()
+        env:
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.candidate_sha }}
+        run: |
+          set -euo pipefail
+          archive_path="$RUNNER_TEMP/tutorail-linux-x64-${CANDIDATE_SHA}.tar.gz"
+          tar --exclude='.next/cache' -czf "$archive_path" .next dist node_modules package.json package-lock.json
+          printf 'archive_path=%s\n' "$archive_path" >> "$GITHUB_OUTPUT"
+          printf 'Packaged unsigned candidate `%s`.\n' "$CANDIDATE_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload unsigned Linux candidate
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tutorail-linux-x64-${{ steps.candidate.outputs.candidate_sha }}
+          path: ${{ steps.package.outputs.archive_path }}
+          if-no-files-found: error

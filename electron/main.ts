@@ -9,10 +9,13 @@ let serviceBaseUrl: string | undefined;
 let serviceSupervisor: ReturnType<typeof createServiceSupervisor> | undefined;
 let isShuttingDown = false;
 let serviceFailureReported = false;
+const isWindowSmoke = process.env.TUTORAIL_ELECTRON_SMOKE === "1";
 
 function reportMainProcessError(title: string, error: unknown): void {
   console.error(title, error);
-  dialog.showErrorBox(title, errorMessage(error));
+  if (!isWindowSmoke) {
+    dialog.showErrorBox(title, errorMessage(error));
+  }
 }
 
 function delay(milliseconds: number): Promise<void> {
@@ -80,7 +83,13 @@ async function openMainWindow(baseUrl: string): Promise<void> {
       event.preventDefault();
     }
   });
-  window.once("ready-to-show", () => window.show());
+  window.once("ready-to-show", () => {
+    window.show();
+    if (isWindowSmoke) {
+      console.log("[window-smoke] window shown");
+      setTimeout(() => window.close(), 250);
+    }
+  });
   await window.loadURL(baseUrl);
 }
 

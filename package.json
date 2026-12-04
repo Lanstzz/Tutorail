@@ -26,6 +26,7 @@
     "lint": "eslint .",
     "runtime:check": "node qa/check-runtime.mjs",
     "runtime:probe": "node qa/probe-electron-runtime.mjs",
+    "smoke:electron": "node qa/smoke-electron-window.mjs",
     "test": "npm run build && npm run test:unit",
     "test:unit": "node --import tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",

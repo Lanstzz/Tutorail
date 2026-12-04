@@ -286,4 +286,4 @@ E0 由人工管理代码、默认提示词、工具、路由及学习策略。�
 
 ## 10. 构建与验证
 
-本地开发、CI 与验证使用根目录 `.node-version` 声明的 Node.js 版本及 `package.json` 声明的包管理器版本。统一验证入口与 CI 对照声明值并在版本不一致时失败。打包后的本机服务运行在 Electron 内嵌的 Node.js 上，原生模块按产品运行时的 ABI 构建并验证。使用 Node test runner 与注入式引擎验证确定性的阶段约束、权限、协议和恢复行为。GitHub Actions 在相同工具链基线上运行类型检查、测试、构建及 smoke checks。桌面签名、各平台安装包及分发单独管理。人工教学、图谱语义与独立迁移的验证方法见[评测与测试](validation-plan.md#评测与测试)。
+本地开发、CI 与验证使用根目录 `.node-version` 声明的 Node.js 版本及 `package.json` 声明的包管理器版本。统一验证入口与 CI 对照声明值并在版本不一致时失败。打包后的本机服务运行在 Electron 内嵌的 Node.js 上，原生模块按产品运行时的 ABI 构建并验证。使用 Node test runner 与注入式引擎验证确定性的阶段约束、权限、协议和恢复行为。GitHub Actions 的 PR 与 `main` push workflow 获取完整历史，按事件提供的 SHA 计算变更，并以稳定汇总检查运行 `npm run verify` 和 Linux 窗口 smoke。`main` 仅接受 PR 与 squash merge，且必需汇总检查不允许管理员绕过。独立的手动发布 workflow 只接受可从 `main` 到达的候选 SHA，release 检查通过后生成未签名的 Linux x64 候选归档。桌面签名、其他平台安装包及分发单独管理。人工教学、图谱语义与独立迁移的验证方法见[评测与测试](validation-plan.md#评测与测试)。
