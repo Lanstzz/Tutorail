@@ -1,0 +1,3 @@
+import "pure-js-package";
+
+export const ready = true;

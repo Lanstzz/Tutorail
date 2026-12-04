@@ -1,0 +1,5 @@
+"use client";
+
+const moduleName = "./details";
+
+export const details = import(moduleName);

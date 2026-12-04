@@ -1,0 +1,8 @@
+// startup
+"use client";
+
+import { ready } from "@/shared/ready";
+
+export function Entry() {
+  return ready;
+}

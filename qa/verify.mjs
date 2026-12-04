@@ -9,6 +9,7 @@ const startedAt = Date.now();
 const checks = [
   { name: "runtime baseline", args: ["run", "runtime:check"] },
   { name: "lint", args: ["run", "lint"] },
+  { name: "client dependency and source boundaries", args: ["run", "check:client-boundaries"] },
   { name: "typecheck", args: ["run", "typecheck"] },
   { name: "build", args: ["run", "build"] },
   { name: "tests", args: ["run", "test:unit"] },
