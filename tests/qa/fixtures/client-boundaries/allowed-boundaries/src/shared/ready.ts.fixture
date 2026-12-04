@@ -1,3 +1,4 @@
 import "pure-js-package";
+import { value } from "@shared/pure";
 
-export const ready = true;
+export const ready = value;

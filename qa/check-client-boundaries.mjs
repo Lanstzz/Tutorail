@@ -506,6 +506,7 @@ function resolvedPackageName(specifier, resolvedPath) {
         ? packageParts.slice(0, 2).join("/")
         : packageParts[0];
     }
+    return undefined;
   }
 
   if (specifier.startsWith(".") || specifier.startsWith("/") || isBuiltin(specifier)) {
