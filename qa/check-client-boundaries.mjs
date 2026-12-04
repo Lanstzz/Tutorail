@@ -414,7 +414,7 @@ function isLintDisableDirective(commentText) {
     .replace(/^\/\//, "")
     .replace(/^\/\*+/, "")
     .replace(/\*+\/$/, "");
-  return /(?:^|\n)\s*\*?\s*eslint-disable(?:-line|-next-line)?(?=\s|$)/i.test(contents);
+  return /(?:^|\n)\s*\*?\s*eslint-disable(?:-line|-next-line)?(?=\s|$)/.test(contents);
 }
 
 function clientDependencyViolation(specifier, resolvedPath, root) {
