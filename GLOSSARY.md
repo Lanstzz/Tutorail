@@ -9,6 +9,7 @@ Tutorail 的领域词汇。写 issue 标题、测试名、提案、prompt 时用
 | **Prober** | 教学前澄清目标、收集依赖概念上推理证据的角色 | 区分已展示、误解与未测边界；证据够用即交接，不代学习者确认掌握 |
 | **Teacher** | 依据 Probe assessment 规划依赖地图、逐个推理步骤教学的角色 | 不把目标主题一次讲完；每步检查，失败先修复；地图可整体重写 |
 | **Practice** | 独立于教学地图的练习会话，用未点名的问题练提取与迁移 | 练习结果是会话证据，不是全局掌握分；学习者明确继续才出下一题 |
+| **活动题（Active problem）** | Practice 会话中当前尚未结题的题目 | 同时至多一个；题目身份是 `problem` 调用的 `toolCallId`；`conclude` 成功结算当前题、题目被跳过或 `problem` 调用失败后不再活动 |
 | **Side thread** | 从主学习会话的某个位置开启、围绕局部问题展开的独立讨论 | 只带回学习者选择的摘要和来源，不覆盖主线状态 |
 | **strand** | Probe 中一条需要收集证据的先修概念或依赖线索 | 每条 strand 独立记录 assessment 和学习者回答引用 |
 | **Probe assessment** | Prober 按依赖 strand 归纳「能推理什么 / 哪里不确定」的交接工件 | assessment 取 `demonstrated`、`misconception`、`untested`；回答质量 `guess` 不等于掌握结论；必须回指有效学习者回答 |
