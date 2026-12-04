@@ -7,9 +7,11 @@ const require = createRequire(import.meta.url);
 const electronPath = require("electron");
 const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const readyMarker = "[window-smoke] window shown";
+const bridgeMarker = "[window-smoke] bridge getAppInfo,getServiceStatus";
 const timeoutMs = 45_000;
 let recentOutput = "";
 let windowWasShown = false;
+let bridgeVerified = false;
 let timedOut = false;
 
 const electron = spawn(electronPath, ["--no-sandbox", repositoryRoot], {
@@ -52,6 +54,9 @@ if (timedOut) {
 } else if (!windowWasShown) {
   console.error("Electron exited without showing a window");
   process.exitCode = 1;
+} else if (!bridgeVerified) {
+  console.error("Electron window smoke did not confirm the desktop bridge");
+  process.exitCode = 1;
 } else {
   console.log("Electron window smoke passed");
 }
@@ -59,9 +64,12 @@ if (timedOut) {
 function forwardOutput(stream, chunk) {
   const output = chunk.toString();
   stream.write(output);
-  recentOutput = `${recentOutput}${output}`.slice(-readyMarker.length * 2);
+  recentOutput = `${recentOutput}${output}`.slice(-bridgeMarker.length * 2);
   if (recentOutput.includes(readyMarker)) {
     windowWasShown = true;
+  }
+  if (recentOutput.includes(bridgeMarker)) {
+    bridgeVerified = true;
   }
 }
 
