@@ -55,6 +55,7 @@ test("rejects page and layout dependencies on server modules and SQLite", () => 
   assert.match(result.output, /better-sqlite3/);
   assert.match(result.output, /page or layout entry=app\/page\.tsx/);
   assert.match(result.output, /page or layout entry=app\/layout\.tsx/);
+  assert.match(result.output, /dependency=@provider .*model Provider packages/);
   assert.match(result.output, /non-literal dynamic import in page or layout dependency closure/);
 });
 

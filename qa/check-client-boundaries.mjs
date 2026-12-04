@@ -64,6 +64,9 @@ function inspectProject(root) {
   const sharedPackageAllowlist = new Set(
     readStringList(boundaryConfig.sharedPackageAllowlist, "sharedPackageAllowlist", failures),
   );
+  const providerPackages = new Set(
+    readStringList(boundaryConfig.providerPackages ?? [], "providerPackages", failures),
+  );
   const sourcePaths = findSourceFiles(root, parsedConfig.fileNames);
   const sourceFiles = new Map();
 
@@ -105,6 +108,7 @@ function inspectProject(root) {
     compilerOptions: parsedConfig.options,
     sourceFiles,
     sharedPackageAllowlist,
+    providerPackages,
     failures,
   };
 
@@ -326,7 +330,12 @@ function visitDirectDependencies(filePath, project, inspectReference) {
 function checkPageClosure(pageEntry, project) {
   const { root, failures } = project;
   walkDependencyClosure(pageEntry, project, "page or layout", (sourceFile, reference, resolvedPath, chain) => {
-    const violation = pageDependencyViolation(reference.specifier, resolvedPath, root);
+    const violation = pageDependencyViolation(
+      reference.specifier,
+      resolvedPath,
+      root,
+      project.providerPackages,
+    );
     if (violation) {
       failures.push(
         formatDependencyFailure(
@@ -441,12 +450,15 @@ function clientDependencyViolation(specifier, resolvedPath, root) {
   return undefined;
 }
 
-function pageDependencyViolation(specifier, resolvedPath, root) {
+function pageDependencyViolation(specifier, resolvedPath, root, providerPackages) {
   if (isServerPath(resolvedPath, root)) {
     return "page and layout dependencies may not reach src/server";
   }
   if (isSqlite(specifier, resolvedPath, root)) {
     return "page and layout dependencies may not reach SQLite";
+  }
+  if (providerPackages.has(resolvedPackageName(specifier, resolvedPath))) {
+    return "page and layout dependencies may not reach model Provider packages";
   }
   return undefined;
 }
