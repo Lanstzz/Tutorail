@@ -536,18 +536,22 @@ function displayPath(filePath, root) {
 }
 
 function formatDependencyFailure(kind, entry, sourceFile, reference, root, reason, resolvedPath, chain) {
-  const { line } = sourceFile.getLineAndCharacterOfPosition(reference.node.getStart(sourceFile));
+  const prefix = formatFailurePrefix(kind, entry, sourceFile, reference.node, root);
   const target = resolvedPath ? ` target=${displayPath(resolvedPath, root)}` : "";
   const path = chain.map((filePath) => displayPath(filePath, root)).join(" -> ");
-  const entryLabel = kind === "page or layout" ? "page or layout entry" : "entry";
-  return `${kind} dependency violation ${entryLabel}=${displayPath(entry, root)} file=${displayPath(sourceFile.fileName, root)}:${line + 1} dependency=${reference.specifier}${target} reason=${reason} path=${path}`;
+  return `${prefix} dependency=${reference.specifier}${target} reason=${reason} path=${path}`;
 }
 
 function formatLocationFailure(kind, entry, sourceFile, node, root, reason, chain) {
-  const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+  const prefix = formatFailurePrefix(kind, entry, sourceFile, node, root);
   const path = chain.map((filePath) => displayPath(filePath, root)).join(" -> ");
+  return `${prefix} reason=${reason} path=${path}`;
+}
+
+function formatFailurePrefix(kind, entry, sourceFile, node, root) {
+  const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
   const entryLabel = kind === "page or layout" ? "page or layout entry" : "entry";
-  return `${kind} dependency violation ${entryLabel}=${displayPath(entry, root)} file=${displayPath(sourceFile.fileName, root)}:${line + 1} reason=${reason} path=${path}`;
+  return `${kind} dependency violation ${entryLabel}=${displayPath(entry, root)} file=${displayPath(sourceFile.fileName, root)}:${line + 1}`;
 }
 
 function formatTypeScriptDiagnostic(diagnostic, root) {
