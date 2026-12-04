@@ -1,8 +1,8 @@
 # Tutorail 数据模型
 
-> 状态：设计草案（2026-12-04）｜本文是持久实体、字段、引用、版本与恢复依据的权威。
->
-> [设计导航](README.md) · [产品需求](prd.md) · [接口契约](interface-contracts.md) · [架构设计](architecture.md) · [评测与验收计划](validation-plan.md)
+本文定义持久实体、字段、引用、版本与恢复约束。
+
+[设计导航](README.md) · [产品需求](prd.md) · [接口契约](interface-contracts.md) · [架构设计](architecture.md) · [评测与验收计划](validation-plan.md)
 
 ## 1. 范围与原则
 
@@ -300,7 +300,7 @@ UsageRecord
   estimatedCost?: string
 ```
 
-每条 UsageRecord 恰有一个 owner，SQLite `CHECK` 约束要求 `sessionId` 与 `jobId` 恰有一个非空值；对应外键删除时级联清理。`requestId` 标识一次实际 Provider 请求且唯一。流式阶段与最终响应重复报告的 usage 按同一 `requestId` 覆写，不重复累加；重试请求使用新 ID。`currency` 使用 ISO 4217 代码，`estimatedCost` 使用十进制字符串避免浮点舍入。`estimatedCost` 在记录创建时按当时有效的目录或用户费率计算并持久化，后续目录更新不重算历史值。仅持久化 Provider 实际返回或本地可可靠计算的 usage。缺失字段省略，价格未知取 `unpriced`。Provider 原始 usage 映射见[接口契约 §9](interface-contracts.md#9-实现前待决项)。
+每条 UsageRecord 恰有一个 owner，SQLite `CHECK` 约束要求 `sessionId` 与 `jobId` 恰有一个非空值；对应外键删除时级联清理。`requestId` 标识一次实际 Provider 请求且唯一。流式阶段与最终响应重复报告的 usage 按同一 `requestId` 覆写，不重复累加；重试请求使用新 ID。`currency` 使用 ISO 4217 代码，`estimatedCost` 使用十进制字符串避免浮点舍入。`estimatedCost` 在记录创建时按当时有效的目录或用户费率计算并持久化，后续目录更新不重算历史值。仅持久化 Provider 实际返回或本地可可靠计算的 usage。缺失字段省略，价格未知取 `unpriced`。Provider 原始 usage 映射见[接口契约 §9](interface-contracts.md#9-待决设计项)。
 
 ### 4.6 后台 Job
 
@@ -448,7 +448,7 @@ EntityAlias
 
 删除主会话时，在同一 SQLite 事务中删除其侧线程、transcript、计划、usage、Import、关联 Job/outcome/coverage/artifact 元数据，以及主会话中的 `side_thread_return` entries。单独删除侧线程时，同样删除其被带回主会话的 `side_thread_return` entries；删除侧线程不会删除主会话。Teach 专属的 `session` Source 随会话删除。导入 Source 若仍被其他 Import 引用则保留，删除该 Source 的最后一个 Import 时才删除 Source 及其应用内内容对象。显式删除 Source 时删除所有关联 Import、Job、outcome、coverage、provenance 和产物元数据。Proposition 或 ReasoningChain 失去全部有效 provenance 时删除该实体。Proposition 被删除时，同时删除所有将它作为 premise 或 conclusion 的 ReasoningChain，再清理这些链的 provenance。删除 Source 记录和应用内文本副本，不删除用户原文件。事务提交后清理关联 artifact 文件。
 
-删除预览与确认见[接口契约 §9](interface-contracts.md#9-实现前待决项)。图谱记录删除、provenance 级联和关联 Job 删除在同一 SQLite 事务内提交。
+删除预览与确认见[接口契约 §9](interface-contracts.md#9-待决设计项)。图谱记录删除、provenance 级联和关联 Job 删除在同一 SQLite 事务内提交。
 
 ## 6. 完整性约束
 
@@ -466,16 +466,16 @@ EntityAlias
 
 ## 7. 待决项
 
-待决项属于持久记录与引用。公开操作和传输见[接口契约 §9](interface-contracts.md#9-实现前待决项)。
+待决项属于持久记录与引用。公开操作和传输见[接口契约 §9](interface-contracts.md#9-待决设计项)。
 
 | 待决项 | 影响范围 |
 | --- | --- |
-| 各 Job kind 的专属 payload、artifact 媒体类型白名单和单体大小上限 | 对应后台能力实现前 |
-| Provider 专用请求字段与认证部分失败补偿 | Provider 适配实现前 |
-| 图谱更正、拆分和合并的用户操作、冲突解决界面与并发回执 | 图谱维护 UI 实现前 |
-| 文件历史版本引用界面 | 文件引用 UI 实现前 |
+| 各 Job kind 的专属 payload、artifact 媒体类型白名单和单体大小上限 | 对应 outcome 契约冻结 |
+| Provider 专用请求字段与认证部分失败补偿 | Provider 适配契约冻结 |
+| 图谱更正、拆分和合并的用户操作、冲突解决界面与并发回执 | 图谱维护交互与并发契约冻结 |
+| 文件历史版本引用界面 | 文件引用和重定位交互冻结 |
 | SQLite schema 的迁移脚本内容与导出包压缩容器 | 首次实现迁移和导出前 |
-| 会话列表、图谱和 Job 查询的分页参数与 UI 投影细节 | 对应查询 UI 实现前 |
+| 会话列表、图谱和 Job 查询的分页参数与 UI 投影细节 | 对应查询契约冻结 |
 
 ### 文件身份与续做
 
