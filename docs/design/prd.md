@@ -1,6 +1,6 @@
 # Tutorail 产品需求文档
 
-> 状态为首版规划。本文件定义用户能完成的任务、学习体验和产品验收条件。
+本文定义用户能完成的任务、学习体验和产品验收条件。
 
 [设计导航](README.md) · [架构设计](architecture.md) · [接口契约](interface-contracts.md) · [数据模型](data-model.md) · [评测与验收计划](validation-plan.md) · [术语表](../../GLOSSARY.md)
 

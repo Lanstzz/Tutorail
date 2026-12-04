@@ -4,7 +4,19 @@ Tutorail 的仓库级 agent 约定。
 
 ## 命令
 
-脚手架尚未落地（仓库里没有 `package.json`）。**不要编造脚本名或命令。** 落地后在新的终端里把真实命令逐条跑通，再写到这里。
+在仓库根目录运行以下命令：
+
+- `npm install` 安装依赖；
+- `npm run dev` 启动 Electron 桌面应用和本机服务；
+- `npm run lint` 执行类型感知的异步规则检查；
+- `npm run typecheck` 检查应用、服务、桌面入口和测试的 TypeScript；
+- `npm test` 构建应用并运行完整测试套件；
+- `npm run build` 构建 Next.js 服务和 Electron 主进程。
+- `npm run verify` 执行本地完整验证，CI 也只调用此入口。
+
+## 网络访问
+
+- 访问网络时，在命令环境中将 `HTTP_PROXY` 和 `HTTPS_PROXY` 设为 `http://127.0.0.1:7890`。
 
 ## 规则
 

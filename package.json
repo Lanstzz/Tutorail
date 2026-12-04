@@ -1,0 +1,51 @@
+{
+  "name": "tutorail",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/electron/main.js",
+  "packageManager": "npm@11.21.3",
+  "engines": {
+    "node": "24.x"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.23.0",
+      "onFail": "error"
+    },
+    "packageManager": {
+      "name": "npm",
+      "version": "11.21.3",
+      "onFail": "error"
+    }
+  },
+  "scripts": {
+    "build:electron": "tsc -p tsconfig.electron.json",
+    "build": "next build && npm run build:electron",
+    "dev": "npm run build:electron && electron .",
+    "lint": "eslint .",
+    "runtime:check": "node qa/check-runtime.mjs",
+    "runtime:probe": "node qa/probe-electron-runtime.mjs",
+    "test": "npm run build && npm run test:unit",
+    "test:unit": "node --import tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
+    "verify": "node qa/verify.mjs"
+  },
+  "dependencies": {
+    "better-sqlite3": "13.2.0",
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "9.6.0",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.6.1",
+    "eslint": "10.16.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
+  }
+}

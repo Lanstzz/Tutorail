@@ -1,8 +1,124 @@
 # Tutorail 架构设计
 
-> 2026-12-04 · 立项设计 · 代码未开始。本文记录首版架构基线，仍需选择或验证的技术细节在相关章节标为待决。
+[设计导航](README.md) · [产品需求](prd.md) · [接口契约](interface-contracts.md) · [数据模型](data-model.md) · [评测与验收计划](validation-plan.md) · [术语表](../../GLOSSARY.md) · [代码目录与依赖方向](#代码目录与依赖方向)
 
-[设计导航](README.md) · [产品需求](prd.md) · [接口契约](interface-contracts.md) · [数据模型](data-model.md) · [评测与验收计划](validation-plan.md) · [术语表](../../GLOSSARY.md)
+## 代码目录与依赖方向
+
+仓库代码按运行环境分层，再按业务能力组织。运行环境层隔离浏览器、Node.js 服务和 Electron 主进程的依赖；功能模块层聚合需要共同演进的行为与数据。目录结构表达目标模块边界，实现遵循下列职责和依赖约束。
+
+```text
+Tutorail/
+├── app/
+│   ├── api/
+│   │   └── health/route.ts
+│   ├── layout.tsx
+│   ├── page.tsx
+│   └── globals.css
+├── electron/
+│   ├── main.ts
+│   ├── preload.ts
+│   └── service-supervisor.ts
+├── service/
+│   └── server.ts
+├── src/
+│   ├── client/
+│   │   ├── api/
+│   │   ├── features/
+│   │   └── ui/
+│   ├── shared/
+│   │   ├── contracts/
+│   │   └── health/
+│   └── server/
+│       ├── learning/
+│       ├── agents/
+│       ├── jobs/
+│       ├── knowledge/
+│       ├── providers/
+│       ├── research/
+│       ├── credentials/
+│       ├── settings/
+│       ├── files/
+│       ├── artifacts/
+│       └── persistence/
+│           └── sqlite/
+│               └── migrations/
+├── tests/
+│   ├── client/
+│   ├── shared/
+│   ├── server/
+│   ├── electron/
+│   └── qa/
+├── qa/
+│   ├── contract-manifest.json
+│   ├── verify-plan.json
+│   ├── schemas/
+│   │   └── verify-report.schema.json
+│   ├── tools/
+│   ├── fixtures/
+│   └── decisions/
+├── docs/
+│   ├── agents/
+│   └── design/
+├── .github/
+│   └── workflows/
+├── .node-version
+├── eslint.config.mjs
+├── package.json
+├── tsconfig.json
+├── tsconfig.server.json
+└── tsconfig.tests.json
+```
+
+| 目录 | 模块功能 |
+| --- | --- |
+| `app/` | Next.js 页面、布局和路由入口。页面组装客户端功能，API 路由将 HTTP 请求映射到服务端模块。 |
+| `app/api/` | 应用命令和查询的 HTTP 路由适配，负责传输字段解析、认证上下文传递和响应序列化。业务规则由服务端模块执行。 |
+| `electron/` | Electron 主进程管理应用启动退出、窗口生命周期和本机服务监督。 |
+| `electron/preload.ts` | 为 Renderer 提供最小化的受信调用接口，封装桌面能力与服务访问，不暴露 Node.js API 或通用服务凭据。 |
+| `service/` | 本机服务进程入口，负责配置接收、就绪握手、关闭协调和主进程控制消息。 |
+| `src/client/api/` | 通过本机 HTTP API 提交命令、执行查询、订阅 SSE，并把协议错误转换为客户端可处理结果。 |
+| `src/client/features/` | 组合学习会话、计划与练习、资料与知识、后台任务和设置等用户流程。 |
+| `src/client/ui/` | 提供可复用界面元素和 Markdown、LaTeX、Mermaid、题卡、计划图与产物的安全呈现。 |
+| `src/shared/contracts/` | 定义 HTTP 请求与响应、错误、SSE 事件和进程间消息的跨运行环境数据契约及纯校验。 |
+| `src/shared/health/` | 定义可移植的就绪状态类型与纯状态转换，不读取环境变量或访问服务资源。 |
+| `src/server/learning/` | 拥有 Session 与 turn 工作流、学习阶段、探测、计划、逐步教学、练习和侧线程规则。 |
+| `src/server/agents/` | 连接 Pi Agent 运行时，装配角色提示词和上下文，注册工具并执行角色与阶段门控。 |
+| `src/server/jobs/` | 接纳、排队、调度和取消后台任务，记录运行状态，管理重试、成果和原会话交付。 |
+| `src/server/knowledge/` | 管理 Import、Source、provenance、命题、推理链、图谱查询及经审核的合并与删除。 |
+| `src/server/research/` | 组织搜索与网页读取，校验外部地址，保留可核对来源并形成研究成果。 |
+| `src/server/providers/` | 管理模型连接、角色路由、Provider 认证与适配、能力声明、请求和 usage 映射。 |
+| `src/server/credentials/` | 通过专用凭据存储保存和读取 Provider 密钥，向服务端适配器提供所需认证。 |
+| `src/server/settings/` | 校验并管理应用设置、模型槽、任务预算、用户覆盖及其版本升级。 |
+| `src/server/files/` | 执行授权目录内的文件访问和内容解析，监督 PDF、图像等解析工作及资源上限。 |
+| `src/server/artifacts/` | 保存和读取生成产物，验证媒体类型与大小，并协调数据库元数据和文件生命周期。 |
+| `src/server/persistence/sqlite/` | 管理 SQLite 连接、迁移、事务和 SQLite 存取适配。会话或学习策略由对应功能模块拥有。 |
+| `tests/client/` | 验证客户端交互与 API 适配的可观察行为。 |
+| `tests/shared/` | 验证跨运行环境契约和纯函数。 |
+| `tests/server/` | 验证服务端业务流程、权限、任务恢复和 SQLite 持久化行为。 |
+| `tests/electron/` | 验证桌面窗口、服务监督、权限桥接和进程退出行为。 |
+| `tests/qa/` | 验证 QA 检查器、报告格式及其边界夹具。 |
+| `qa/` | 存放契约清单、验证计划、报告 schema、检查工具、固定夹具和设计决策记录。自动生成报告写入忽略的产物目录。 |
+| `docs/` | 维护产品需求、架构、接口、数据模型与评测验收等规范性设计。 |
+| `根目录配置` | 声明运行时与包管理基线，配置 Next.js、Lint、各运行环境的 TypeScript 检查和统一验证入口。 |
+
+允许的依赖方向如下。
+
+```mermaid
+flowchart TD
+    page["app 页面"] --> client["src/client"]
+    client --> shared["src/shared"]
+    route["app/api 路由"] --> server["src/server"]
+    service["service 进程入口"] --> server
+    electron["electron 主进程与 preload"] --> shared
+    server --> shared
+    server --> sqlite["src/server/persistence/sqlite"]
+```
+
+`src/client/` 不得依赖 `src/server/`、`electron/`、Node.js 内置模块或 SQLite。客户端闭包检查从客户端入口追踪静态依赖，拒绝进入服务端模块。`app/api/**` 是允许进入 `src/server/` 的 HTTP 入口；页面文件只组装页面与客户端功能，不直接访问 SQLite 或 Provider。`src/shared/` 保持运行时中立，服务端专属的确定性逻辑留在 `src/server/`。
+
+服务端功能模块可调用 SQLite 持久化实现及其所需的 Provider、文件和系统适配模块。持久化实现不反向依赖学习流程、Agent 或 Job。Electron 和服务进程入口负责构造运行环境并协调生命周期，业务行为留在服务端功能模块中。模块通过其稳定接口与测试交互，目录拆分不要求为每个文件或数据表单独创建抽象层。
+
+根目录的 `tsconfig.json` 服务于 Next.js 应用及共享类型，`tsconfig.server.json` 覆盖服务端和 Electron 主进程，`tsconfig.tests.json` 覆盖测试代码。`qa/` 下的检查工具独立于应用运行时代码。Node.js 基线、包管理器、Lint、类型检查、测试和构建由同一验证入口与 CI 执行。
 
 ## 1. 系统总览
 
@@ -50,10 +166,10 @@ flowchart TB
 | 桌面与界面 | Electron 桌面包内运行 Next.js 的 Node.js 服务，React Renderer 提供连续对话、计划地图、题卡、任务状态、图谱与设置。普通讲解使用 Markdown、LaTeX、Mermaid，结构化产物按权限投影为原生界面组件。浏览器模式作为本机开发和备用入口。 |
 | 本机应用服务 | Next.js 服务端路由承接同源 HTTP JSON 命令与查询，Renderer 通过 `fetch` 接收会话 SSE。服务端负责权限检查、状态操作、会话与 Job 投影。SSE 复用已有业务快照，重连机制见[第 4 节](#4-流式同步与恢复)。 |
 | Agent 运行时 | Pi Agent Core 承接模型工具循环，应用负责阶段门控、构建上下文、会话持久化、流式同步和中断恢复。SDK 中的 Agent 随轮次重建，业务状态由应用记录承载。Pi 原生 AgentTool 以 TypeBox 声明输入，执行层另校验会话状态、引用与权限。 |
-| 本地数据 | 设置使用 JSON，Session、transcript、PlanSnapshot、Usage、Job、Import 和知识图谱记录存入嵌入式 SQLite（better-sqlite3 驱动，按目标 Electron 版本的 Node ABI 重建），不部署独立数据库服务。大型产物存于本地产物目录，以 artifact ID 在 SQLite 中索引。学习库导出使用带 schema 版本的逻辑 JSON 包。 |
+| 本地数据 | 设置使用 JSON，Session、transcript、PlanSnapshot、Usage、Job、Import 和知识图谱记录存入嵌入式 SQLite（better-sqlite3 使用 Node-API，同一二进制由开发 Node 和 Electron 内嵌 Node 加载，运行时探针验证版本及数据库读写），不部署独立数据库服务。大型产物存于本地产物目录，以 artifact ID 在 SQLite 中索引。学习库导出使用带 schema 版本的逻辑 JSON 包。 |
 | 模型与凭据 | Pi AI provider adapters 封装请求、流式输出、能力、认证、usage 与错误。专用凭据服务按连接管理密钥，适配器只在服务端取用。连接和任务路由见[第 5 节](#5-模型连接与任务路由)。 |
 
-Electron 将界面与本机服务一同交付。Next.js 提供同一套本机 HTTP JSON API、SSE 和浏览器开发入口，Electron 主进程负责启动、就绪检测、能力凭据传递和退出协调。发布需按目标平台与 CPU 架构重建 better-sqlite3，并处理签名和适用的公证流程。
+Electron 将界面与本机服务一同交付。Next.js 提供同一套本机 HTTP JSON API、SSE 和浏览器开发入口，Electron 主进程负责启动、就绪检测、能力凭据传递和退出协调。发布需提供与目标平台和 CPU 架构匹配的 SQLite 原生模块，并处理签名和适用的公证流程。
 
 Renderer 只通过本机 API 访问业务状态，资料读取、Job 执行、图谱更新与凭据取用均由服务端管理。SQLite 由单一本机服务进程持有，启用 WAL 与外键约束，写入统一经过会话/数据写入协调器。结构变更使用版本化迁移并记录于 `PRAGMA user_version`。文件产物与数据库记录之间的写入和清理规则见[数据模型](data-model.md)。
 
@@ -170,5 +286,4 @@ E0 由人工管理代码、默认提示词、工具、路由及学习策略。�
 
 ## 10. 构建与验证
 
-开发与 CI 使用 Node 26 LTS 与 pnpm；打包后的本机服务运行在 Electron 内嵌的 Node 上，原生模块按该版本 ABI 分别重建。使用 Node test runner 与 fake/injected engines 验证确定性的阶段约束、权限、协议和恢复行为。GitHub Actions 计划在 Node 26 运行测试、类型检查、构建及 smoke checks，桌面签名、各平台安装包及分发单独管理。人工教学、图谱语义与独立迁移的验证方法见[评测与测试](validation-plan.md#评测与测试)。
-
+本地开发、CI 与验证使用根目录 `.node-version` 声明的 Node.js 版本及 `package.json` 声明的包管理器版本。统一验证入口与 CI 对照声明值并在版本不一致时失败。打包后的本机服务运行在 Electron 内嵌的 Node.js 上，原生模块按产品运行时的 ABI 构建并验证。使用 Node test runner 与注入式引擎验证确定性的阶段约束、权限、协议和恢复行为。GitHub Actions 在相同工具链基线上运行类型检查、测试、构建及 smoke checks。桌面签名、各平台安装包及分发单独管理。人工教学、图谱语义与独立迁移的验证方法见[评测与测试](validation-plan.md#评测与测试)。
