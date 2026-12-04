@@ -10,8 +10,8 @@ const checks = [
   { name: "runtime baseline", args: ["run", "runtime:check"] },
   { name: "lint", args: ["run", "lint"] },
   { name: "typecheck", args: ["run", "typecheck"] },
-  { name: "tests", args: ["run", "test:unit"] },
   { name: "build", args: ["run", "build"] },
+  { name: "tests", args: ["run", "test:unit"] },
   { name: "Electron runtime probe", args: ["run", "runtime:probe"] },
 ];
 
