@@ -1,5 +1,8 @@
 import { View } from "./view";
 
+const viewName = "./view";
+const dynamicView = import(viewName);
+
 export default function Page() {
-  return View();
+  return dynamicView ? View() : null;
 }

@@ -7,7 +7,9 @@
     "noEmit": true,
     "skipLibCheck": true,
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "@db": ["node_modules/better-sqlite3/index.d.ts"],
+      "@electron": ["node_modules/electron/index.d.ts"]
     }
   },
   "include": ["**/*.ts", "**/*.tsx"],

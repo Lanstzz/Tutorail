@@ -20,11 +20,14 @@ test("finds forbidden dependencies through aliases, re-exports, and literal impo
 
   assert.notEqual(result.status, 0, result.output);
   assert.match(result.output, /better-sqlite3/);
+  assert.match(result.output, /dependency=@db .*reason=SQLite dependency is forbidden/);
   assert.match(result.output, /node:fs/);
   assert.match(result.output, /dependency=fs/);
+  assert.match(result.output, /dependency=@electron .*reason=Electron dependency is forbidden/);
   assert.match(result.output, /electron/);
   assert.match(result.output, /src\/server\/persistence\/sqlite\/store\.ts/);
   assert.match(result.output, /entry=src\/client\/entry\.tsx/);
+  assert.match(result.output, /file=src\/client\/entry\.tsx:\d+/);
 });
 
 test("rejects non-literal dynamic imports from a client entry", () => {
@@ -43,6 +46,7 @@ test("rejects page and layout dependencies on server modules and SQLite", () => 
   assert.match(result.output, /better-sqlite3/);
   assert.match(result.output, /page or layout entry=app\/page\.tsx/);
   assert.match(result.output, /page or layout entry=app\/layout\.tsx/);
+  assert.match(result.output, /non-literal dynamic import in page or layout dependency closure/);
 });
 
 test("limits shared modules to shared files and approved packages", () => {

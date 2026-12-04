@@ -217,7 +217,7 @@ function hasUseClientDirective(sourceFile) {
 
 function checkClientClosure(entry, project) {
   const { root, failures } = project;
-  walkDependencyClosure(entry, project, true, (sourceFile, reference, resolvedPath, chain) => {
+  walkDependencyClosure(entry, project, "client", (sourceFile, reference, resolvedPath, chain) => {
     const violation = clientDependencyViolation(reference.specifier, resolvedPath, root);
     if (violation) {
       failures.push(
@@ -227,7 +227,7 @@ function checkClientClosure(entry, project) {
   });
 }
 
-function walkDependencyClosure(entry, project, rejectNonLiteralDynamicImports, inspectReference) {
+function walkDependencyClosure(entry, project, nonLiteralImportKind, inspectReference) {
   const { root, compilerOptions, sourceFiles, failures } = project;
   const visited = new Set();
   const pending = [{ filePath: entry, chain: [entry] }];
@@ -250,7 +250,7 @@ function walkDependencyClosure(entry, project, rejectNonLiteralDynamicImports, i
       root,
       entry,
       current.chain,
-      rejectNonLiteralDynamicImports,
+      nonLiteralImportKind,
     )) {
       const resolvedPath = resolveModulePath(reference.specifier, current.filePath, compilerOptions);
       inspectReference(sourceFile, reference, resolvedPath, current.chain);
@@ -270,7 +270,7 @@ function checkSharedDependencies(filePath, project) {
 
     if (isBuiltin(reference.specifier)) {
       reason = "src/shared cannot depend on Node.js built-ins";
-    } else if (isElectron(reference.specifier) || isSqlite(reference.specifier, resolvedPath, root)) {
+    } else if (isElectron(reference.specifier, resolvedPath) || isSqlite(reference.specifier, resolvedPath, root)) {
       reason = "src/shared cannot depend on Electron or SQLite";
     } else if (
       resolvedPath &&
@@ -317,7 +317,7 @@ function visitDirectDependencies(filePath, project, inspectReference) {
     return;
   }
 
-  for (const reference of getModuleReferences(sourceFile, failures, root, filePath, [filePath], false)) {
+  for (const reference of getModuleReferences(sourceFile, failures, root, filePath, [filePath], null)) {
     const resolvedPath = resolveModulePath(reference.specifier, filePath, compilerOptions);
     inspectReference(sourceFile, reference, resolvedPath);
   }
@@ -325,7 +325,7 @@ function visitDirectDependencies(filePath, project, inspectReference) {
 
 function checkPageClosure(pageEntry, project) {
   const { root, failures } = project;
-  walkDependencyClosure(pageEntry, project, false, (sourceFile, reference, resolvedPath, chain) => {
+  walkDependencyClosure(pageEntry, project, "page or layout", (sourceFile, reference, resolvedPath, chain) => {
     const violation = pageDependencyViolation(reference.specifier, resolvedPath, root);
     if (violation) {
       failures.push(
@@ -344,7 +344,7 @@ function checkPageClosure(pageEntry, project) {
   });
 }
 
-function getModuleReferences(sourceFile, failures, root, entry, chain, rejectNonLiteralDynamicImports) {
+function getModuleReferences(sourceFile, failures, root, entry, chain, nonLiteralImportKind) {
   const references = [];
   const visit = (node) => {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
@@ -357,15 +357,15 @@ function getModuleReferences(sourceFile, failures, root, entry, chain, rejectNon
       const argument = node.arguments[0];
       if (argument && ts.isStringLiteralLike(argument)) {
         references.push({ specifier: argument.text, node: argument });
-      } else if (rejectNonLiteralDynamicImports) {
+      } else if (nonLiteralImportKind) {
         failures.push(
           formatLocationFailure(
-            "client",
+            nonLiteralImportKind,
             entry,
             sourceFile,
             node,
             root,
-            "non-literal dynamic import in client dependency closure",
+            `non-literal dynamic import in ${nonLiteralImportKind} dependency closure`,
             chain,
           ),
         );
@@ -421,7 +421,7 @@ function clientDependencyViolation(specifier, resolvedPath, root) {
   if (isBuiltin(specifier)) {
     return "Node.js built-in module is forbidden in the browser dependency closure";
   }
-  if (isElectron(specifier) || isWithin(join(root, "electron"), resolvedPath)) {
+  if (isElectron(specifier, resolvedPath) || isWithin(join(root, "electron"), resolvedPath)) {
     return "Electron dependency is forbidden in the browser dependency closure";
   }
   if (isSqlite(specifier, resolvedPath, root)) {
@@ -444,16 +444,22 @@ function pageDependencyViolation(specifier, resolvedPath, root) {
 }
 
 function isSqlite(specifier, resolvedPath, root) {
+  const packageName = resolvedPackageName(specifier, resolvedPath);
   return (
     specifier === "better-sqlite3" ||
     specifier.startsWith("better-sqlite3/") ||
+    packageName === "better-sqlite3" ||
     specifier === "node:sqlite" ||
     (resolvedPath && isWithin(join(root, "src/server/persistence/sqlite"), resolvedPath))
   );
 }
 
-function isElectron(specifier) {
-  return specifier === "electron" || specifier.startsWith("electron/");
+function isElectron(specifier, resolvedPath) {
+  return (
+    specifier === "electron" ||
+    specifier.startsWith("electron/") ||
+    resolvedPackageName(specifier, resolvedPath) === "electron"
+  );
 }
 
 function isServerPath(filePath, root) {
@@ -520,7 +526,8 @@ function formatDependencyFailure(kind, entry, sourceFile, reference, root, reaso
 function formatLocationFailure(kind, entry, sourceFile, node, root, reason, chain) {
   const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
   const path = chain.map((filePath) => displayPath(filePath, root)).join(" -> ");
-  return `${kind} dependency violation entry=${displayPath(entry, root)} file=${displayPath(sourceFile.fileName, root)}:${line + 1} reason=${reason} path=${path}`;
+  const entryLabel = kind === "page or layout" ? "page or layout entry" : "entry";
+  return `${kind} dependency violation ${entryLabel}=${displayPath(entry, root)} file=${displayPath(sourceFile.fileName, root)}:${line + 1} reason=${reason} path=${path}`;
 }
 
 function formatTypeScriptDiagnostic(diagnostic, root) {
