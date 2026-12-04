@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import { createServiceSupervisor } from "../electron/service-supervisor";
+import { createServiceSupervisor } from "../../electron/service-supervisor";
 
 class FakeServiceProcess extends EventEmitter {
   messages: unknown[] = [];

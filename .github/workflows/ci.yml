@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  required-checks:
+    name: Required checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout full history
+        id: checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.event.after }}
+
+      - name: Calculate changed files from event SHAs
+        id: changed-files
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_AFTER_SHA: ${{ github.event.after }}
+        run: |
+          set -euo pipefail
+          changed_files="$RUNNER_TEMP/changed-files.txt"
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            git diff --name-only "$PR_BASE_SHA...$PR_HEAD_SHA" > "$changed_files"
+            base_sha="$PR_BASE_SHA"
+            head_sha="$PR_HEAD_SHA"
+          else
+            base_sha="$PUSH_BEFORE_SHA"
+            head_sha="$PUSH_AFTER_SHA"
+            if [[ "$base_sha" =~ ^0+$ ]]; then
+              base_sha="$(git hash-object -t tree /dev/null)"
+            fi
+            git diff --name-only "$base_sha" "$head_sha" > "$changed_files"
+          fi
+          git cat-file -e "$head_sha^{commit}"
+          changed_count="$(wc -l < "$changed_files" | tr -d '[:space:]')"
+          {
+            printf 'Compared event SHAs `%s` and `%s`.\n\n' "$base_sha" "$head_sha"
+            printf 'Changed paths: %s\n' "$changed_count"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Node.js
+        id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install dependencies
+        id: dependencies
+        run: npm ci
+
+      - name: Run unified verification
+        id: verify
+        run: npm run verify
+
+      - name: Install virtual display
+        id: xvfb
+        if: always()
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes xvfb
+
+      - name: Start and close a real Electron window
+        id: window-smoke
+        if: always()
+        run: |
+          mkdir -p artifacts/electron-smoke
+          xvfb-run --auto-servernum --server-args='-screen 0 1280x800x24' npm run smoke:electron 2>&1 | tee artifacts/electron-smoke/run.log
+
+      - name: Upload Electron smoke diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: electron-window-smoke-${{ github.run_id }}
+          path: artifacts/electron-smoke/
+          if-no-files-found: warn
+
+      - name: Aggregate required step results
+        if: always()
+        env:
+          REQUIRED_STEP_IDS: checkout,changed-files,node,dependencies,verify,xvfb,window-smoke
+          STEP_RESULTS: ${{ toJSON(steps) }}
+        run: node qa/aggregate-step-results.mjs

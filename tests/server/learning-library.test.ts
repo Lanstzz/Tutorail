@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { openLearningLibrary } from "../src/lib/learning-library";
+import { openLearningLibrary } from "../../src/server/learning/learning-library";
 
 test("initializes the learning library and reads a saved session after reopening", () => {
   const directory = mkdtempSync(join(tmpdir(), "tutorail-library-"));

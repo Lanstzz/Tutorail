@@ -1,4 +1,4 @@
-import { getLearningLibraryReadiness } from "../src/lib/runtime-status";
+import { getLearningLibraryReadiness } from "../src/shared/health/runtime-status";
 
 export const dynamic = "force-dynamic";
 

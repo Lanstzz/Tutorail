@@ -12,6 +12,11 @@
     "outDir": "dist",
     "types": ["node", "electron"]
   },
-  "include": ["electron/**/*.ts", "service/**/*.ts", "src/**/*.ts"],
+  "include": [
+    "electron/**/*.ts",
+    "service/**/*.ts",
+    "src/server/**/*.ts",
+    "src/shared/**/*.ts"
+  ],
   "exclude": ["node_modules", "app", "tests", ".next"]
 }
