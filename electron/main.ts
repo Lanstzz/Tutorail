@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { app, BrowserWindow, dialog, utilityProcess } from "electron";
 import { createBeforeQuitHandler } from "./exit-coordinator";
 import { createServiceSupervisor } from "./service-supervisor";
-import { errorMessage } from "../src/lib/service-protocol";
+import { errorMessage } from "../src/shared/contracts/service-protocol";
 
 let serviceBaseUrl: string | undefined;
 let serviceSupervisor: ReturnType<typeof createServiceSupervisor> | undefined;

@@ -20,7 +20,7 @@
     }
   },
   "scripts": {
-    "build:electron": "tsc -p tsconfig.electron.json",
+    "build:electron": "tsc -p tsconfig.server.json",
     "build": "next build && npm run build:electron",
     "dev": "npm run build:electron && electron .",
     "lint": "eslint .",
@@ -28,8 +28,8 @@
     "runtime:probe": "node qa/probe-electron-runtime.mjs",
     "smoke:electron": "node qa/smoke-electron-window.mjs",
     "test": "npm run build && npm run test:unit",
-    "test:unit": "node --import tsx --test tests/*.test.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
+    "test:unit": "node --import tsx --test tests/**/*.test.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.tests.json",
     "verify": "node qa/verify.mjs"
   },
   "dependencies": {

@@ -1,4 +1,4 @@
-import { isServiceMessage, type ServiceMessage } from "../src/lib/service-protocol";
+import { isServiceMessage, type ServiceMessage } from "../src/shared/contracts/service-protocol";
 
 type ServiceProcess = {
   on(event: "message", listener: (message: unknown) => void): ServiceProcess;

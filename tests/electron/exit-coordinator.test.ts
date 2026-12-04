@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createBeforeQuitHandler } from "../electron/exit-coordinator";
+import { createBeforeQuitHandler } from "../../electron/exit-coordinator";
 
 function createDeferred<T>() {
   let resolve: (value: T | PromiseLike<T>) => void = () => undefined;

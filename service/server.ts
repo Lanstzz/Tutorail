@@ -2,8 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import next from "next";
-import { openLearningLibrary } from "../src/lib/learning-library";
-import { errorMessage, isShutdownMessage } from "../src/lib/service-protocol";
+import { openLearningLibrary } from "../src/server/learning/learning-library";
+import { errorMessage, isShutdownMessage } from "../src/shared/contracts/service-protocol";
 
 type StartServiceOptions = {
   appRoot: string;

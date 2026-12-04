@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { startService } from "../service/server";
+import { startService } from "../../service/server";
 
 test("starts the local service after SQLite is ready and closes it cleanly", async () => {
   const directory = mkdtempSync(join(tmpdir(), "tutorail-service-"));

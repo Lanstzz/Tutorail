@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getLearningLibraryReadiness } from "../../../src/lib/runtime-status";
+import { getLearningLibraryReadiness } from "../../../src/shared/health/runtime-status";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
