@@ -96,21 +96,4 @@ jobs:
         env:
           REQUIRED_STEP_IDS: checkout,changed-files,node,dependencies,verify,xvfb,window-smoke
           STEP_RESULTS: ${{ toJSON(steps) }}
-        run: |
-          node --input-type=module <<'NODE'
-          const results = JSON.parse(process.env.STEP_RESULTS);
-          const requiredStepIds = process.env.REQUIRED_STEP_IDS.split(",");
-          let failed = false;
-
-          for (const stepId of requiredStepIds) {
-            const outcome = results[stepId]?.outcome;
-            console.log(`${stepId}: ${outcome ?? "missing"}`);
-            if (outcome !== "success") {
-              failed = true;
-            }
-          }
-
-          if (failed) {
-            process.exitCode = 1;
-          }
-          NODE
+        run: node qa/aggregate-step-results.mjs
