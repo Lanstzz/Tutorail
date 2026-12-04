@@ -263,14 +263,8 @@ function walkDependencyClosure(entry, project, rejectNonLiteralDynamicImports, i
 }
 
 function checkSharedDependencies(filePath, project) {
-  const { root, compilerOptions, sourceFiles, sharedPackageAllowlist, failures } = project;
-  const sourceFile = sourceFiles.get(filePath);
-  if (!sourceFile) {
-    return;
-  }
-
-  for (const reference of getModuleReferences(sourceFile, failures, root, filePath, [filePath], false)) {
-    const resolvedPath = resolveModulePath(reference.specifier, filePath, compilerOptions);
+  const { root, sharedPackageAllowlist, failures } = project;
+  visitDirectDependencies(filePath, project, (sourceFile, reference, resolvedPath) => {
     const packageName = resolvedPackageName(reference.specifier, resolvedPath);
     let reason;
 
@@ -293,18 +287,12 @@ function checkSharedDependencies(filePath, project) {
         formatDependencyFailure("shared", filePath, sourceFile, reference, root, reason, resolvedPath, [filePath]),
       );
     }
-  }
+  });
 }
 
 function checkAppServerImports(filePath, project) {
-  const { root, compilerOptions, sourceFiles, failures } = project;
-  const sourceFile = sourceFiles.get(filePath);
-  if (!sourceFile) {
-    return;
-  }
-
-  for (const reference of getModuleReferences(sourceFile, failures, root, filePath, [filePath], false)) {
-    const resolvedPath = resolveModulePath(reference.specifier, filePath, compilerOptions);
+  const { root, failures } = project;
+  visitDirectDependencies(filePath, project, (sourceFile, reference, resolvedPath) => {
     if (isServerPath(resolvedPath, root)) {
       failures.push(
         formatDependencyFailure(
@@ -319,6 +307,19 @@ function checkAppServerImports(filePath, project) {
         ),
       );
     }
+  });
+}
+
+function visitDirectDependencies(filePath, project, inspectReference) {
+  const { root, compilerOptions, sourceFiles, failures } = project;
+  const sourceFile = sourceFiles.get(filePath);
+  if (!sourceFile) {
+    return;
+  }
+
+  for (const reference of getModuleReferences(sourceFile, failures, root, filePath, [filePath], false)) {
+    const resolvedPath = resolveModulePath(reference.specifier, filePath, compilerOptions);
+    inspectReference(sourceFile, reference, resolvedPath);
   }
 }
 

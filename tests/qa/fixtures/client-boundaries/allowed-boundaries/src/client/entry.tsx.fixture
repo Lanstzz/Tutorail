@@ -1,4 +1,5 @@
 // The documentation mentions eslint-disable as an example of a suppression directive.
+// ESLint-disable-next-line no-console is a prose example, not a directive.
 "use client";
 
 import { ready } from "@/shared/ready";
