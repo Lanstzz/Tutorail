@@ -74,7 +74,7 @@ Tutorail/
 | `app/` | Next.js 页面、布局和路由入口。页面组装客户端功能，API 路由将 HTTP 请求映射到服务端模块。 |
 | `app/api/` | 应用命令和查询的 HTTP 路由适配，负责传输字段解析、认证上下文传递和响应序列化。业务规则由服务端模块执行。 |
 | `electron/` | Electron 主进程管理应用启动退出、窗口生命周期和本机服务监督。 |
-| `electron/preload.ts` | 为 Renderer 提供最小化的受信调用接口，封装桌面能力与服务访问，不暴露 Node.js API 或通用服务凭据。 |
+| `electron/preload.ts` | 为 Renderer 提供最小化的受信调用接口，只暴露 `app.getInfo` 与 `runtime.getStatus` 两项能力；同源 `/api/**` 请求由主进程注入能力凭据，令牌不下发。不暴露 Node.js API 或通用服务凭据，签名见[接口契约 §4.6](interface-contracts.md#46-桌面桥接)。 |
 | `service/` | 本机服务进程入口，负责配置接收、就绪握手、关闭协调和主进程控制消息。 |
 | `src/client/api/` | 通过本机 HTTP API 提交命令、执行查询、订阅 SSE，并把协议错误转换为客户端可处理结果。 |
 | `src/client/features/` | 组合学习会话、计划与练习、资料与知识、后台任务和设置等用户流程。 |
@@ -169,9 +169,9 @@ flowchart TB
 | 本地数据 | 设置使用 JSON，Session、transcript、PlanSnapshot、Usage、Job、Import 和知识图谱记录存入嵌入式 SQLite（better-sqlite3 使用 Node-API，同一二进制由开发 Node 和 Electron 内嵌 Node 加载，运行时探针验证版本及数据库读写），不部署独立数据库服务。大型产物存于本地产物目录，以 artifact ID 在 SQLite 中索引。学习库导出使用带 schema 版本的逻辑 JSON 包。 |
 | 模型与凭据 | Pi AI provider adapters 封装请求、流式输出、能力、认证、usage 与错误。专用凭据服务按连接管理密钥，适配器只在服务端取用。连接和任务路由见[第 5 节](#5-模型连接与任务路由)。 |
 
-Electron 将界面与本机服务一同交付。Next.js 提供同一套本机 HTTP JSON API、SSE 和浏览器开发入口，Electron 主进程负责启动、就绪检测、能力凭据传递和退出协调。发布需提供与目标平台和 CPU 架构匹配的 SQLite 原生模块，并处理签名和适用的公证流程。
+Electron 将界面与本机服务一同交付。Next.js 提供同一套本机 HTTP JSON API、SSE 和浏览器开发入口，Electron 主进程负责启动、就绪检测、能力凭据注入和退出协调。发布需提供与目标平台和 CPU 架构匹配的 SQLite 原生模块，并处理签名和适用的公证流程。
 
-Renderer 只通过本机 API 访问业务状态，资料读取、Job 执行、图谱更新与凭据取用均由服务端管理。SQLite 由单一本机服务进程持有，启用 WAL 与外键约束，写入统一经过会话/数据写入协调器。结构变更使用版本化迁移并记录于 `PRAGMA user_version`。文件产物与数据库记录之间的写入和清理规则见[数据模型](data-model.md)。
+Renderer 只通过本机 API 访问业务状态，桌面能力只经 preload 的受信桥接调用；资料读取、Job 执行、图谱更新与凭据取用均由服务端管理。SQLite 由单一本机服务进程持有，启用 WAL 与外键约束，写入统一经过会话/数据写入协调器。结构变更使用版本化迁移并记录于 `PRAGMA user_version`。文件产物与数据库记录之间的写入和清理规则见[数据模型](data-model.md)。
 
 ### Next.js 本机服务的选型依据
 

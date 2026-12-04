@@ -416,6 +416,28 @@ JobOutcomeView
 
 作答后追加的内容只经 `tool_result.reveal` 提供：`probe` 与 `quiz` 给 `explanation`、`correctOptionId`；`recall` 给 `referenceAnswer`；`explain` 给 `referenceAnswer`、`acceptanceCriteria`；`problem` 的 `modelSolution` 只由 `conclude` 的 `tool_result.reveal` 提供。`explain` 的 `acceptanceCriteria` 只在该交互 `interactionStatus=answered` 后出现，`skipped` 不提供 `reveal`。`problem.target` 不进入题面投影。隐藏以读取时的记录为准，不依赖客户端状态。
 
+### 4.6 桌面桥接
+
+Renderer 运行在无 Node.js 权限的沙箱页面中，桌面能力与带凭据的服务访问都只经 preload 暴露的 `window.tutorail` 提供；浏览器开发入口没有这个全局对象，客户端调用前须判空。接口固定为下表两项，签名如下；新增能力先更新本节，再由实现与测试跟进。
+
+```ts
+type TutorailBridge = {
+  getAppInfo(): Promise<BridgeResult<{ version: string; platform: string }>>;
+  getServiceStatus(): Promise<BridgeResult<{ state: "starting" | "ready" | "failed" }>>;
+};
+```
+
+| 调用 | `capability` | 入参 | 结果 |
+| --- | --- | --- | --- |
+| `window.tutorail.getAppInfo()` | `app.getInfo` | 无 | `{version, platform}`，`platform` 取 Node.js 平台名 |
+| `window.tutorail.getServiceStatus()` | `runtime.getStatus` | 无 | `{state}` |
+
+桥接共用一个 IPC 通道 `tutorail:bridge`，主进程按 `capability` allowlist 分发。每次调用返回 §2.1 的结果信封：成功为 `{ok: true, value}`，失败为 `{ok: false, error}`，`error` 复用 §2.1 的 `{code, category, retryable, userMessage}` 且不新增错误码。未知 `capability`、`senderFrame` 不在本机服务源，或调用来自其他窗口时返回 `capability_denied`；主进程处理失败返回 `internal_error`。`userMessage` 不含异常消息、路径或令牌。
+
+`window.tutorail` 的值契约与 `capability` 集合定义在 `src/shared/contracts/desktop-bridge.ts`。preload 在渲染环境中除 `electron` 外不加载其他模块，通道名与全局名以常量内联，并由测试核对与共享契约一致；该接口不透传 `ipcRenderer`、`invoke`、`require` 或任何 Node.js 对象。
+
+Renderer 访问业务状态仍使用同源 HTTP API 与 SSE，不经桥接转发。主进程只为本机服务源、路径以 `/api/` 开头的请求注入 `x-tutorail-capability`；令牌只在主进程内存在，不进入 Renderer、页面 HTML、错误回执或日志。Renderer 自行发送的同名请求头被主进程覆盖。桌面 API 的 Host、Origin 与跨站写限制见 [§8](#8-外部与权限边界)。
+
 ## 5. Agent 角色与阶段门控
 
 | 角色 | 专属工具 | 调用门控 |
@@ -550,7 +572,7 @@ flowchart TD
 
 | 待决项 | 设计依据 |
 | --- | --- |
-| HTTP JSON 操作（会话列表、设置更新、图谱维护、删除预览、导出恢复与清空）的路由与回执，桌面能力传递和公开 IPC 签名 | 对应操作、权限和传输契约冻结 |
+| HTTP JSON 操作（会话列表、设置更新、图谱维护、删除预览、导出恢复与清空）的路由与回执 | 对应操作、权限和传输契约冻结 |
 | SSE 订阅的连接内队列容量、慢连接上限与 token 批处理窗口 | 代表性并发与传输负载测量 |
 | Provider 登录 pending 的详细操作回执、认证失败映射和删除冲突的 slot 列表字段 | Provider 连接契约冻结 |
 | Provider 专用请求参数、原始 usage 字段映射和账单币种映射 | 各 Provider 适配契约冻结 |
