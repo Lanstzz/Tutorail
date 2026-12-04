@@ -1,0 +1,3 @@
+const moduleName = "unapproved-package";
+
+export const dependency = import(moduleName);

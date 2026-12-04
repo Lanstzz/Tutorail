@@ -127,7 +127,11 @@ function inspectProject(root) {
       checkSharedDependencies(filePath, project);
     }
 
-    if (isWithin(join(root, "app"), filePath) && !isWithin(join(root, "app/api"), filePath)) {
+    if (
+      isWithin(join(root, "app"), filePath) &&
+      !isWithin(join(root, "app/api"), filePath) &&
+      !isPageOrLayout(filePath, root)
+    ) {
       checkAppServerImports(filePath, project);
     }
   }
@@ -268,7 +272,7 @@ function walkDependencyClosure(entry, project, nonLiteralImportKind, inspectRefe
 
 function checkSharedDependencies(filePath, project) {
   const { root, sharedPackageAllowlist, failures } = project;
-  visitDirectDependencies(filePath, project, (sourceFile, reference, resolvedPath) => {
+  visitDirectDependencies(filePath, project, "shared", (sourceFile, reference, resolvedPath) => {
     const packageName = resolvedPackageName(reference.specifier, resolvedPath);
     let reason;
 
@@ -296,7 +300,7 @@ function checkSharedDependencies(filePath, project) {
 
 function checkAppServerImports(filePath, project) {
   const { root, failures } = project;
-  visitDirectDependencies(filePath, project, (sourceFile, reference, resolvedPath) => {
+  walkDependencyClosure(filePath, project, "app", (sourceFile, reference, resolvedPath, chain) => {
     if (isServerPath(resolvedPath, root)) {
       failures.push(
         formatDependencyFailure(
@@ -307,21 +311,28 @@ function checkAppServerImports(filePath, project) {
           root,
           "only app/api may depend on src/server",
           resolvedPath,
-          [filePath],
+          chain,
         ),
       );
     }
   });
 }
 
-function visitDirectDependencies(filePath, project, inspectReference) {
+function visitDirectDependencies(filePath, project, nonLiteralImportKind, inspectReference) {
   const { root, compilerOptions, sourceFiles, failures } = project;
   const sourceFile = sourceFiles.get(filePath);
   if (!sourceFile) {
     return;
   }
 
-  for (const reference of getModuleReferences(sourceFile, failures, root, filePath, [filePath], null)) {
+  for (const reference of getModuleReferences(
+    sourceFile,
+    failures,
+    root,
+    filePath,
+    [filePath],
+    nonLiteralImportKind,
+  )) {
     const resolvedPath = resolveModulePath(reference.specifier, filePath, compilerOptions);
     inspectReference(sourceFile, reference, resolvedPath);
   }
@@ -551,8 +562,21 @@ function formatLocationFailure(kind, entry, sourceFile, node, root, reason, chai
 
 function formatFailurePrefix(kind, entry, sourceFile, node, root) {
   const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
-  const entryLabel = kind === "page or layout" ? "page or layout entry" : "entry";
+  const entryLabel = dependencyEntryLabel(kind);
   return `${kind} dependency violation ${entryLabel}=${displayPath(entry, root)} file=${displayPath(sourceFile.fileName, root)}:${line + 1}`;
+}
+
+function dependencyEntryLabel(kind) {
+  if (kind === "page or layout") {
+    return "page or layout entry";
+  }
+  if (kind === "app") {
+    return "app entry";
+  }
+  if (kind === "shared") {
+    return "shared module";
+  }
+  return "entry";
 }
 
 function formatTypeScriptDiagnostic(diagnostic, root) {

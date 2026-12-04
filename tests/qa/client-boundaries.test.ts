@@ -57,6 +57,8 @@ test("rejects page and layout dependencies on server modules and SQLite", () => 
   assert.match(result.output, /page or layout entry=app\/layout\.tsx/);
   assert.match(result.output, /dependency=@provider .*model Provider packages/);
   assert.match(result.output, /non-literal dynamic import in page or layout dependency closure/);
+  assert.match(result.output, /app entry=app\/not-found\.tsx/);
+  assert.match(result.output, /path=app\/not-found\.tsx -> src\/client\/server-proxy\.ts/);
 });
 
 test("limits shared modules to shared files and approved packages", () => {
@@ -65,6 +67,7 @@ test("limits shared modules to shared files and approved packages", () => {
   assert.notEqual(result.status, 0, result.output);
   assert.match(result.output, /src\/server\/providers\/model\.ts/);
   assert.match(result.output, /unapproved-package/);
+  assert.match(result.output, /non-literal dynamic import in shared dependency closure/);
 });
 
 test("detects lint-disable directives in comments", () => {
