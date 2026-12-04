@@ -353,6 +353,14 @@ function getModuleReferences(sourceFile, failures, root, entry, chain, nonLitera
       }
     }
 
+    if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteral(node.argument.literal)
+    ) {
+      references.push({ specifier: node.argument.literal.text, node: node.argument.literal });
+    }
+
     if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const argument = node.arguments[0];
       if (argument && ts.isStringLiteralLike(argument)) {

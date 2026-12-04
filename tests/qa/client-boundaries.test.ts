@@ -38,6 +38,15 @@ test("rejects non-literal dynamic imports from a client entry", () => {
   assert.match(result.output, /entry=src\/client\/entry\.tsx/);
 });
 
+test("rejects forbidden modules in TypeScript import type expressions", () => {
+  const result = runFixture("type-import-expression");
+
+  assert.notEqual(result.status, 0, result.output);
+  assert.match(result.output, /dependency=node:fs/);
+  assert.match(result.output, /entry=src\/client\/entry\.tsx/);
+  assert.match(result.output, /file=src\/client\/entry\.tsx:\d+/);
+});
+
 test("rejects page and layout dependencies on server modules and SQLite", () => {
   const result = runFixture("page-boundaries");
 
