@@ -1,0 +1,5 @@
+import { loadModel as loadServerModel } from "@/server/providers/model";
+
+export function loadModel() {
+  return loadServerModel();
+}

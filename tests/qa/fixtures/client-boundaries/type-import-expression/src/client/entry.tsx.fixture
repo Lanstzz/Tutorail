@@ -1,0 +1,3 @@
+"use client";
+
+export type Stats = import("node:fs").Stats;

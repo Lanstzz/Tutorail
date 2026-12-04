@@ -1,0 +1,4 @@
+import "pure-js-package";
+import { value } from "@shared/pure";
+
+export const ready = value;

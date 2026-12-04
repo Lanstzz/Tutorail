@@ -1,0 +1,5 @@
+{
+  "additionalClientEntries": [],
+  "sharedPackageAllowlist": [],
+  "providerPackages": ["@earendil-works/pi-ai"]
+}

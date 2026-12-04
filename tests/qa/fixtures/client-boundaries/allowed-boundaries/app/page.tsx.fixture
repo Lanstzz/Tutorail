@@ -1,0 +1,5 @@
+import { ready } from "@/shared/ready";
+
+export default function Page() {
+  return ready;
+}

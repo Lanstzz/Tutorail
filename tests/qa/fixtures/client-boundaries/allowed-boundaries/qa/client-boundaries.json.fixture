@@ -1,0 +1,4 @@
+{
+  "additionalClientEntries": ["custom-entry.ts"],
+  "sharedPackageAllowlist": ["pure-js-package"]
+}

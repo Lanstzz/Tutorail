@@ -1,0 +1,3 @@
+import { model } from "@/server/providers/model";
+
+export const value = model;

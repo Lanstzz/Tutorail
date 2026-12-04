@@ -1,0 +1,10 @@
+import type { ProviderModel } from "@provider";
+import { View } from "./view";
+
+type Model = ProviderModel;
+const viewName = "./view";
+const dynamicView = import(viewName);
+
+export default function Page() {
+  return dynamicView ? View() : null;
+}

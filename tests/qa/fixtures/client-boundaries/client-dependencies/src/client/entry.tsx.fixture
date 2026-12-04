@@ -1,0 +1,11 @@
+"use client";
+
+import type Database from "better-sqlite3";
+import type { Database as AliasedDatabase } from "@db";
+import { readFile } from "node:fs";
+import type { App } from "@electron";
+const fileSystem = require("fs");
+const dynamicDependency = import("@/client/dynamic");
+export type { Store } from "@/client/re-export";
+
+export const dependencies: [Database.Database, AliasedDatabase, App, typeof readFile, typeof fileSystem, typeof dynamicDependency] | null = null;

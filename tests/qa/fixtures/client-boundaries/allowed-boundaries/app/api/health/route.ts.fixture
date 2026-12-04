@@ -1,0 +1,5 @@
+import { loadModel } from "@/server/health";
+
+export function GET() {
+  return loadModel();
+}
