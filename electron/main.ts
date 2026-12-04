@@ -1,14 +1,18 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
-import { app, BrowserWindow, dialog, utilityProcess } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, session, utilityProcess } from "electron";
 import { createBeforeQuitHandler } from "./exit-coordinator";
 import { createServiceSupervisor } from "./service-supervisor";
+import { withServiceCapability } from "./capability-injection";
+import { createDesktopBridge } from "./desktop-bridge";
+import { DESKTOP_BRIDGE_CHANNEL, type ServiceStatus } from "../src/shared/contracts/desktop-bridge";
 import { errorMessage } from "../src/shared/contracts/service-protocol";
 
 let serviceBaseUrl: string | undefined;
 let serviceSupervisor: ReturnType<typeof createServiceSupervisor> | undefined;
 let isShuttingDown = false;
 let serviceFailureReported = false;
+let serviceStatus: ServiceStatus = { state: "starting" };
 const isWindowSmoke = process.env.TUTORAIL_ELECTRON_SMOKE === "1";
 
 function reportMainProcessError(title: string, error: unknown): void {
@@ -71,6 +75,7 @@ async function openMainWindow(baseUrl: string): Promise<void> {
     show: false,
     backgroundColor: "#f4f5f3",
     webPreferences: {
+      preload: join(app.getAppPath(), "dist", "electron", "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -91,6 +96,27 @@ async function openMainWindow(baseUrl: string): Promise<void> {
     }
   });
   await window.loadURL(baseUrl);
+}
+
+function installDesktopBridge(serviceOrigin: string, serviceToken: string): void {
+  const bridge = createDesktopBridge({
+    appInfo: { version: app.getVersion(), platform: process.platform },
+    serviceOrigin,
+    getServiceStatus: () => serviceStatus,
+  });
+
+  ipcMain.handle(DESKTOP_BRIDGE_CHANNEL, (event, capability: unknown) =>
+    bridge.invoke(capability, event.senderFrame?.url ?? ""),
+  );
+
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ["*://*/*"] },
+    (details, callback) => {
+      callback({
+        requestHeaders: withServiceCapability(details, { serviceOrigin, serviceToken }),
+      });
+    },
+  );
 }
 
 async function startApplication(): Promise<void> {
@@ -116,6 +142,7 @@ async function startApplication(): Promise<void> {
       return;
     }
 
+    serviceStatus = { state: "failed" };
     reportMainProcessError(
       "本机服务意外退出",
       new Error(`Tutorail 本机服务已退出，退出码 ${code}。`),
@@ -125,6 +152,7 @@ async function startApplication(): Promise<void> {
 
   serviceSupervisor.onError((error) => {
     serviceFailureReported = true;
+    serviceStatus = { state: "failed" };
     reportMainProcessError("本机服务发生错误", error);
     app.quit();
   });
@@ -132,6 +160,8 @@ async function startApplication(): Promise<void> {
   const service = await serviceSupervisor.start();
   serviceBaseUrl = service.baseUrl;
   await waitForServiceHealth(service.baseUrl, serviceToken);
+  serviceStatus = { state: "ready" };
+  installDesktopBridge(service.baseUrl, serviceToken);
   await openMainWindow(service.baseUrl);
 }
 
