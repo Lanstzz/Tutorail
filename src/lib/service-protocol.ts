@@ -5,6 +5,10 @@ export type ServiceMessage =
 
 export type ShutdownMessage = { type: "shutdown" };
 
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }

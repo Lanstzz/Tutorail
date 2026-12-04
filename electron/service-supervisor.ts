@@ -31,6 +31,7 @@ export function createServiceSupervisor(options: ServiceSupervisorOptions) {
   const startupTimeoutMs = options.startupTimeoutMs ?? 30_000;
   const shutdownTimeoutMs = options.shutdownTimeoutMs ?? 5_000;
   const exitListeners = new Set<(code: number) => void>();
+  const errorListeners = new Set<(error: Error) => void>();
   let child: ServiceProcess | null = null;
   let exitCode: number | undefined;
   let ready = false;
@@ -89,13 +90,25 @@ export function createServiceSupervisor(options: ServiceSupervisorOptions) {
           resolve({ baseUrl: `http://127.0.0.1:${message.port}` });
         }
 
-        if (message.type === "error" && !settled) {
-          settled = true;
-          startupFailure = true;
-          intentionalStop = true;
-          clearTimeout(startupTimer);
+        if (message.type === "error") {
+          const error = new Error(message.message);
+
+          if (!settled) {
+            settled = true;
+            startupFailure = true;
+            intentionalStop = true;
+            clearTimeout(startupTimer);
+            serviceProcess.kill();
+            reject(error);
+            return;
+          }
+
+          for (const listener of errorListeners) {
+            listener(error);
+          }
+
           serviceProcess.kill();
-          reject(new Error(message.message));
+          return;
         }
 
         if (message.type === "closed") {
@@ -170,5 +183,10 @@ export function createServiceSupervisor(options: ServiceSupervisorOptions) {
     return () => exitListeners.delete(listener);
   }
 
-  return { start, stop, onExit };
+  function onError(listener: (error: Error) => void): () => void {
+    errorListeners.add(listener);
+    return () => errorListeners.delete(listener);
+  }
+
+  return { start, stop, onExit, onError };
 }

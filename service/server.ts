@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import next from "next";
 import { openLearningLibrary } from "../src/lib/learning-library";
-import { isShutdownMessage } from "../src/lib/service-protocol";
+import { errorMessage, isShutdownMessage } from "../src/lib/service-protocol";
 
 type StartServiceOptions = {
   appRoot: string;
@@ -149,6 +149,11 @@ type ParentPort = {
   postMessage(message: unknown): void;
 };
 
+function reportServiceError(parentPort: ParentPort | undefined, error: unknown): void {
+  console.error(error);
+  parentPort?.postMessage({ type: "error", message: errorMessage(error) });
+}
+
 async function runUtilityProcess(): Promise<void> {
   const parentPort = (process as NodeJS.Process & { parentPort?: ParentPort }).parentPort;
 
@@ -177,18 +182,16 @@ async function runUtilityProcess(): Promise<void> {
       return;
     }
 
-    void service.close().then(() => {
-      parentPort.postMessage({ type: "closed" });
-    });
+    service.close().then(
+      () => parentPort.postMessage({ type: "closed" }),
+      (error: unknown) => reportServiceError(parentPort, error),
+    );
   });
 }
 
 if (require.main === module) {
-  void runUtilityProcess().catch((error: unknown) => {
+  runUtilityProcess().catch((error: unknown) => {
     const parentPort = (process as NodeJS.Process & { parentPort?: ParentPort }).parentPort;
-    parentPort?.postMessage({
-      type: "error",
-      message: error instanceof Error ? error.message : String(error),
-    });
+    reportServiceError(parentPort, error);
   });
 }

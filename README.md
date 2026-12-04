@@ -12,7 +12,7 @@
 
 ## 本地启动
 
-使用 Node.js 22.12.0 或更新版本。运行 `npm install` 安装依赖，再运行 `npm run dev` 启动桌面应用。应用就绪页会显示本机服务与 SQLite 迁移状态。数据库初始化和重开持久化由隔离 SQLite 测试验证，不需要配置模型 Provider。
+使用根目录 `.node-version` 指定的 Node.js 版本和 `package.json` 声明的 npm 版本。运行 `npm install` 安装依赖，再运行 `npm run dev` 启动桌面应用。应用就绪页会显示本机服务与 SQLite 迁移状态。数据库初始化和重开持久化由隔离 SQLite 测试验证，不需要配置模型 Provider。
 
 ## 参与
 

@@ -42,3 +42,27 @@ test("waits for service readiness and terminates after shutdown acknowledgement"
   assert.deepEqual(child.messages, [{ type: "shutdown" }]);
   assert.equal(child.killed, true);
 });
+
+test("reports service errors after readiness and terminates the child", async () => {
+  const child = new FakeServiceProcess();
+  const supervisor = createServiceSupervisor({
+    utilityProcess: {
+      fork: () => child,
+    },
+    scriptPath: "/app/dist/service/server.js",
+    cwd: "/app",
+    env: process.env,
+  });
+  const reportedErrors: string[] = [];
+  supervisor.onError((error) => {
+    reportedErrors.push(error instanceof Error ? error.message : String(error));
+  });
+
+  const start = supervisor.start();
+  child.emit("message", { type: "ready", port: 43127 });
+  await start;
+  child.emit("message", { type: "error", message: "shutdown failed" });
+
+  assert.deepEqual(reportedErrors, ["shutdown failed"]);
+  assert.equal(child.killed, true);
+});

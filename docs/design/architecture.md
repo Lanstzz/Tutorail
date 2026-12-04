@@ -166,10 +166,10 @@ flowchart TB
 | 桌面与界面 | Electron 桌面包内运行 Next.js 的 Node.js 服务，React Renderer 提供连续对话、计划地图、题卡、任务状态、图谱与设置。普通讲解使用 Markdown、LaTeX、Mermaid，结构化产物按权限投影为原生界面组件。浏览器模式作为本机开发和备用入口。 |
 | 本机应用服务 | Next.js 服务端路由承接同源 HTTP JSON 命令与查询，Renderer 通过 `fetch` 接收会话 SSE。服务端负责权限检查、状态操作、会话与 Job 投影。SSE 复用已有业务快照，重连机制见[第 4 节](#4-流式同步与恢复)。 |
 | Agent 运行时 | Pi Agent Core 承接模型工具循环，应用负责阶段门控、构建上下文、会话持久化、流式同步和中断恢复。SDK 中的 Agent 随轮次重建，业务状态由应用记录承载。Pi 原生 AgentTool 以 TypeBox 声明输入，执行层另校验会话状态、引用与权限。 |
-| 本地数据 | 设置使用 JSON，Session、transcript、PlanSnapshot、Usage、Job、Import 和知识图谱记录存入嵌入式 SQLite（better-sqlite3 驱动，按目标 Electron 版本的 Node ABI 重建），不部署独立数据库服务。大型产物存于本地产物目录，以 artifact ID 在 SQLite 中索引。学习库导出使用带 schema 版本的逻辑 JSON 包。 |
+| 本地数据 | 设置使用 JSON，Session、transcript、PlanSnapshot、Usage、Job、Import 和知识图谱记录存入嵌入式 SQLite（better-sqlite3 使用 Node-API，同一二进制由开发 Node 和 Electron 内嵌 Node 加载，运行时探针验证版本及数据库读写），不部署独立数据库服务。大型产物存于本地产物目录，以 artifact ID 在 SQLite 中索引。学习库导出使用带 schema 版本的逻辑 JSON 包。 |
 | 模型与凭据 | Pi AI provider adapters 封装请求、流式输出、能力、认证、usage 与错误。专用凭据服务按连接管理密钥，适配器只在服务端取用。连接和任务路由见[第 5 节](#5-模型连接与任务路由)。 |
 
-Electron 将界面与本机服务一同交付。Next.js 提供同一套本机 HTTP JSON API、SSE 和浏览器开发入口，Electron 主进程负责启动、就绪检测、能力凭据传递和退出协调。发布需按目标平台与 CPU 架构重建 better-sqlite3，并处理签名和适用的公证流程。
+Electron 将界面与本机服务一同交付。Next.js 提供同一套本机 HTTP JSON API、SSE 和浏览器开发入口，Electron 主进程负责启动、就绪检测、能力凭据传递和退出协调。发布需提供与目标平台和 CPU 架构匹配的 SQLite 原生模块，并处理签名和适用的公证流程。
 
 Renderer 只通过本机 API 访问业务状态，资料读取、Job 执行、图谱更新与凭据取用均由服务端管理。SQLite 由单一本机服务进程持有，启用 WAL 与外键约束，写入统一经过会话/数据写入协调器。结构变更使用版本化迁移并记录于 `PRAGMA user_version`。文件产物与数据库记录之间的写入和清理规则见[数据模型](data-model.md)。
 

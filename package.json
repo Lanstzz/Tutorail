@@ -3,16 +3,33 @@
   "version": "0.1.0",
   "private": true,
   "main": "dist/electron/main.js",
+  "packageManager": "npm@11.21.3",
   "engines": {
-    "node": ">=22.12.0"
+    "node": "24.x"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.23.0",
+      "onFail": "error"
+    },
+    "packageManager": {
+      "name": "npm",
+      "version": "11.21.3",
+      "onFail": "error"
+    }
   },
   "scripts": {
     "build:electron": "tsc -p tsconfig.electron.json",
     "build": "next build && npm run build:electron",
     "dev": "npm run build:electron && electron .",
-    "postinstall": "electron-rebuild -f -w better-sqlite3",
-    "test": "npm run build && node --import tsx --test tests/*.test.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json"
+    "lint": "eslint .",
+    "runtime:check": "node qa/check-runtime.mjs",
+    "runtime:probe": "node qa/probe-electron-runtime.mjs",
+    "test": "npm run build && npm run test:unit",
+    "test:unit": "node --import tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
+    "verify": "node qa/verify.mjs"
   },
   "dependencies": {
     "better-sqlite3": "13.2.0",
@@ -21,13 +38,14 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@electron/rebuild": "4.2.1",
     "@types/better-sqlite3": "9.6.0",
-    "@types/node": "26.6.11",
+    "@types/node": "24.19.4",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "electron": "45.6.1",
+    "eslint": "10.16.0",
     "tsx": "4.23.15",
-    "typescript": "7.0.2"
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
   }
 }

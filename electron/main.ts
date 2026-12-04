@@ -1,11 +1,19 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { app, BrowserWindow, dialog, utilityProcess } from "electron";
+import { createBeforeQuitHandler } from "./exit-coordinator";
 import { createServiceSupervisor } from "./service-supervisor";
+import { errorMessage } from "../src/lib/service-protocol";
 
 let serviceBaseUrl: string | undefined;
 let serviceSupervisor: ReturnType<typeof createServiceSupervisor> | undefined;
 let isShuttingDown = false;
+let serviceFailureReported = false;
+
+function reportMainProcessError(title: string, error: unknown): void {
+  console.error(title, error);
+  dialog.showErrorBox(title, errorMessage(error));
+}
 
 function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -95,11 +103,20 @@ async function startApplication(): Promise<void> {
   });
 
   serviceSupervisor.onExit((code) => {
-    if (isShuttingDown) {
+    if (isShuttingDown || serviceFailureReported) {
       return;
     }
 
-    dialog.showErrorBox("本机服务意外退出", `Tutorail 本机服务已退出，退出码 ${code}。`);
+    reportMainProcessError(
+      "本机服务意外退出",
+      new Error(`Tutorail 本机服务已退出，退出码 ${code}。`),
+    );
+    app.quit();
+  });
+
+  serviceSupervisor.onError((error) => {
+    serviceFailureReported = true;
+    reportMainProcessError("本机服务发生错误", error);
     app.quit();
   });
 
@@ -109,24 +126,23 @@ async function startApplication(): Promise<void> {
   await openMainWindow(service.baseUrl);
 }
 
-app.on("before-quit", (event) => {
-  if (isShuttingDown) {
-    return;
-  }
-
-  isShuttingDown = true;
-
-  if (!serviceSupervisor) {
-    return;
-  }
-
-  event.preventDefault();
-  void serviceSupervisor.stop().finally(() => app.quit());
-});
+app.on(
+  "before-quit",
+  createBeforeQuitHandler({
+    stopService: () => serviceSupervisor?.stop(),
+    quit: () => app.quit(),
+    reportError: (error) => reportMainProcessError("退出本机服务失败", error),
+    onShutdownStarted: () => {
+      isShuttingDown = true;
+    },
+  }),
+);
 
 app.on("activate", () => {
   if (serviceBaseUrl && BrowserWindow.getAllWindows().length === 0) {
-    void openMainWindow(serviceBaseUrl);
+    openMainWindow(serviceBaseUrl).catch((error: unknown) => {
+      reportMainProcessError("重新打开 Tutorail 窗口失败", error);
+    });
   }
 });
 
@@ -138,10 +154,7 @@ app.on("window-all-closed", () => {
 
 app.whenReady().then(() => startApplication()).catch((error: unknown) => {
   if (!isShuttingDown) {
-    dialog.showErrorBox(
-      "Tutorail 启动失败",
-      error instanceof Error ? error.message : String(error),
-    );
+    reportMainProcessError("Tutorail 启动失败", error);
   }
 
   app.quit();

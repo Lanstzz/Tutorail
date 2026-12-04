@@ -6,11 +6,13 @@ Tutorail 的仓库级 agent 约定。
 
 在仓库根目录运行以下命令：
 
-- `npm install` 安装依赖并重建 Electron 所需的 SQLite 原生驱动；
+- `npm install` 安装依赖；
 - `npm run dev` 启动 Electron 桌面应用和本机服务；
+- `npm run lint` 执行类型感知的异步规则检查；
 - `npm run typecheck` 检查应用、服务、桌面入口和测试的 TypeScript；
 - `npm test` 构建应用并运行完整测试套件；
 - `npm run build` 构建 Next.js 服务和 Electron 主进程。
+- `npm run verify` 执行本地完整验证，CI 也只调用此入口。
 
 ## 规则
 
