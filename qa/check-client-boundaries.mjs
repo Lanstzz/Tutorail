@@ -64,7 +64,7 @@ function inspectProject(root) {
   const sharedPackageAllowlist = new Set(
     readStringList(boundaryConfig.sharedPackageAllowlist, "sharedPackageAllowlist", failures),
   );
-  const sourcePaths = new Set(parsedConfig.fileNames.map((filePath) => resolve(filePath)));
+  const sourcePaths = findSourceFiles(root, parsedConfig.fileNames);
   const sourceFiles = new Map();
 
   for (const filePath of sourcePaths) {
@@ -136,6 +136,37 @@ function readStringList(value, fieldName, failures) {
     return [];
   }
   return value;
+}
+
+function findSourceFiles(root, configuredFiles) {
+  const files = new Set(
+    configuredFiles
+      .map((filePath) => resolve(filePath))
+      .filter((filePath) => isWithin(root, filePath) && !isGeneratedSource(filePath, root)),
+  );
+  const sourceDirectories = ["app", "electron", "service", "src", "tests", "qa"];
+
+  for (const directory of sourceDirectories) {
+    const directoryPath = join(root, directory);
+    if (!ts.sys.directoryExists(directoryPath)) {
+      continue;
+    }
+    for (const filePath of ts.sys.readDirectory(directoryPath, [...sourceExtensions], undefined, ["**/*"])) {
+      files.add(resolve(filePath));
+    }
+  }
+
+  for (const filePath of ts.sys.readDirectory(root, [...sourceExtensions], undefined, ["*"], 1)) {
+    files.add(resolve(filePath));
+  }
+
+  return files;
+}
+
+function isGeneratedSource(filePath, root) {
+  return relative(root, filePath)
+    .split(sep)
+    .some((part) => ["node_modules", ".next", "dist", ".git"].includes(part));
 }
 
 function findInstrumentationClientFiles(root) {

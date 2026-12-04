@@ -85,6 +85,14 @@ test("discovers explicitly registered browser entries", () => {
   assert.match(result.output, /electron/);
 });
 
+test("checks JavaScript page entries and QA scripts outside tsconfig", () => {
+  const result = runFixture("javascript-source-boundaries");
+
+  assert.notEqual(result.status, 0, result.output);
+  assert.match(result.output, /page or layout entry=app\/page\.js/);
+  assert.match(result.output, /qa\/disable-lint\.mjs:1 contains an eslint-disable directive/);
+});
+
 function runFixture(name: string): { status: number | null; output: string } {
   const fixturePath = join(fixturesRoot, name);
   const temporaryRoot = mkdtempSync(join(tmpdir(), "tutorail-client-boundaries-"));
