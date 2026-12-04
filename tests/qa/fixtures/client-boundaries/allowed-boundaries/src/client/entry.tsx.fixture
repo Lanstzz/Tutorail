@@ -1,4 +1,4 @@
-// startup
+// The documentation mentions eslint-disable as an example of a suppression directive.
 "use client";
 
 import { ready } from "@/shared/ready";

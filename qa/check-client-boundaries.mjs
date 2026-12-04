@@ -397,7 +397,7 @@ function checkInlineDisableDirectives(sourceFile, root, failures) {
     if (token !== ts.SyntaxKind.SingleLineCommentTrivia && token !== ts.SyntaxKind.MultiLineCommentTrivia) {
       continue;
     }
-    if (!/\beslint-disable\b/i.test(scanner.getTokenText())) {
+    if (!isLintDisableDirective(scanner.getTokenText())) {
       continue;
     }
 
@@ -406,6 +406,14 @@ function checkInlineDisableDirectives(sourceFile, root, failures) {
       `${displayPath(sourceFile.fileName, root)}:${line + 1} contains an eslint-disable directive`,
     );
   }
+}
+
+function isLintDisableDirective(commentText) {
+  const contents = commentText
+    .replace(/^\/\//, "")
+    .replace(/^\/\*+/, "")
+    .replace(/\*+\/$/, "");
+  return /(?:^|\n)\s*\*?\s*eslint-disable(?:-line|-next-line)?(?=\s|$)/i.test(contents);
 }
 
 function clientDependencyViolation(specifier, resolvedPath, root) {

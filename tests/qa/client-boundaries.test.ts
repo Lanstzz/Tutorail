@@ -9,7 +9,7 @@ const projectRoot = resolve(process.cwd());
 const fixturesRoot = join(projectRoot, "tests/qa/fixtures/client-boundaries");
 const checkerPath = join(projectRoot, "qa/check-client-boundaries.mjs");
 
-test("allows declared browser entries, shared packages, API routes, and server components", () => {
+test("allows valid entries and explanatory comments about lint directives", () => {
   const result = runFixture("allowed-boundaries");
 
   assert.equal(result.status, 0, result.output);
