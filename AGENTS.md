@@ -14,6 +14,10 @@ Tutorail 的仓库级 agent 约定。
 - `npm run build` 构建 Next.js 服务和 Electron 主进程。
 - `npm run verify` 执行本地完整验证，CI 也只调用此入口。
 
+## 网络访问
+
+- 访问网络时，在命令环境中将 `HTTP_PROXY` 和 `HTTPS_PROXY` 设为 `http://127.0.0.1:7890`。
+
 ## 规则
 
 1. **同一条纠正出现两次，就做成检查，而不是加一行规则。** 优先 lint、类型、测试、schema 校验；
