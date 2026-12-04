@@ -564,6 +564,24 @@ flowchart TD
 
 ## 10. 契约验收基线
 
+### 契约 ID 与来源锚点
+
+规范性来源文档及其 ID 前缀固定如下。前缀标识组的主来源文档。
+
+| 前缀 | 规范性来源文档 |
+| --- | --- |
+| `IC` | `docs/design/interface-contracts.md` |
+| `PRD` | `docs/design/prd.md` |
+| `ARCH` | `docs/design/architecture.md` |
+| `DM` | `docs/design/data-model.md` |
+| `VAL` | `docs/design/validation-plan.md` |
+
+契约组 ID 由来源文档前缀和主来源章节路径组成，格式为 `<前缀>-<章节号>`。章节路径对应主来源文档标题显示的编号。一级章节号固定为两位；后续子章节号按标题中的十进制编号书写，不补前导零，层级之间用点号分隔。例如，接口契约第 8 节的组 ID 为 `IC-08`，数据模型第 4.2 节的组 ID 为 `DM-04.2`。
+
+原子 ID 由组 ID 加组内序号组成，格式为 `<组 ID>.<序号>`。序号从 `01` 开始，在所属组内递增，至少两位，不添加多余前导零；例如 `IC-08.01` 和 `DM-04.2.01` 分别是组 `IC-08` 与 `DM-04.2` 的第一个原子 ID。组 ID 用于组织同一主来源章节下的契约；每个原子 ID 对应一项可独立验证的验收要求，测试标题以原子 ID 开头。已分配的组 ID 与原子 ID 永不复用或因文档重排而改号。
+
+每个原子契约至少记录一个仓库根目录相对来源，格式为 `docs/design/<文件名>.md#<标题锚点>`，例如 `docs/design/interface-contracts.md#10-契约验收基线` 或 `docs/design/data-model.md#42-学习会话`。锚点使用对应标题生成的 GitHub 风格 Markdown 锚点，指向包含该规范性要求的最具体章节；只记录文件名、章节号或行号不能代替标题锚点。原子契约涉及多个规范性来源时，逐一记录相关锚点。来源章节移动或标题改变时保留原 ID，并更新来源锚点。清单只登记规范性正文中已采纳且可验收的要求；示例、设计理由和待决项不自动成为契约。
+
 - 覆盖 `POST /api/sessions` 的同键复用、同键换 `kind` 冲突与首个目标消息生成标题；核对作答、显式跳过、重复提交与跨重启待答的回执。校验 §2.2 的 `code` 集合与已定义 `details` 的码，客户端只按 `code`、`category` 与 `retryable` 分支；HTTP 状态以 §2.2 的 HTTP 列为准，`interrupted` 不作为 HTTP 响应。核对 §4.5 投影隐藏未作答的正确答案、解释、参考答案、判分要点与 Practice 解法，以及 `entries`、`sideThreads`、`parentAnchor`、`imports`、`pendingInteraction` 的字段与互斥。
 - 用协议测试覆盖角色 allowlist、阶段门控、工具 schema 必填性与未知字段拒绝、统一错误 envelope、Probe 枚举与 `isLearnerAnswer`、计划 DAG 和历史归属、step ID 与交互归属、服务端判分及答案投影。用 Mermaid 子集 fixtures 覆盖重复 ID、边、环、非法语法、排序和 label 比较。覆盖同一节点多个 step、失败复测复用 ID、通过后结算、重规划后旧 ID 保留，以及 Practice 解法隐藏和 prompt-level continue。覆盖 `problem_active`、`problem_not_open`、`step_already_open`、`interaction_pending`、`check_not_latest`、`step_not_found` 的拒绝路径，以及 `retest_target_invalid` 的引用未创建卡片的 `problem`、target 不一致、`retest=false` 互斥、`conclude` 同 ID 重试复用原结果，以及活动题卡片待答时 `conclude` 返回 `interaction_pending`。
 - 模拟前台写入失败、回执丢失、同键并发、同键换内容、新键遇活动轮次和进程重启。核对原回执、输入只落盘一次、首次接纳才启动模型。覆盖对象字段顺序判等和正文／引用／附件顺序变更。模拟卡片展示后 turn 结算为 `waiting`、重启恢复待答卡片、答案以新 turn 续接原 tool call、普通文字跳过卡片及重复答案幂等。作答事务只写一条带 `turnId` 的 `tool_result`、不另写 user message；跳过的 `tool_result` 省略 `turnId`。读取旧 transcript 时核对旧输入可读。检查停止、重复停止、跨会话停止及与完成竞态的首个落盘终态。
